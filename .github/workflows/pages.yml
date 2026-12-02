@@ -27,6 +27,8 @@ jobs:
           node --check js/campus-data.js
           node tests/questionnaire_pdf_final_smoke.cjs
           node tests/i18n_smoke.cjs
+          node --check js/interview-pdf.js
+          node tests/interview_pdf_smoke.cjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare public website only

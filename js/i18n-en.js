@@ -3,6 +3,17 @@
 (() => {
   'use strict';
   const general = {
+    "PDF herunterladen":"Download PDF",
+    "Interview als PDF herunterladen":"Download interview as PDF",
+    "PDF-Export ist nur für Administratoren freigegeben.":"PDF export is available to administrators only.",
+    "PDF-Modul nicht geladen. Bitte Seite aktualisieren.":"PDF module not loaded. Please reload the page.",
+    "Das PDF enthält personenbezogene Forschungsdaten. Nur auf einer freigegebenen, geschützten Ablage speichern. Fortfahren?":"The PDF contains personal research data. Save it only to an approved, protected location. Continue?",
+    "Interview-PDF wird erstellt ...":"Creating interview PDF ...",
+    "Interview als PDF heruntergeladen.":"Interview downloaded as PDF.",
+    "Nur abgeschlossene Interviews können exportiert werden.":"Only completed interviews can be exported.",
+    "Keine gültige Anmeldung.":"No valid login.",
+    "Das Interview wurde inzwischen geändert. Bitte aktualisieren und erneut herunterladen.":"The interview has changed. Please refresh and download again.",
+    "PDF-Download fehlgeschlagen:":"PDF download failed:",
     'NXT Netzwerkforschung':'NXT Network Research',
     'NXT | Netzwerkforschung':'NXT | Network Research',
     '/ Netzwerkforschung':'/ Network Research',

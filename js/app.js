@@ -341,10 +341,26 @@
     if(noMatch){const empty=shown===0&&state.people.length>0;noMatch.hidden=!empty;noMatch.style.display=empty?'flex':'none';}
   }
 
+  async function downloadCompletedInterview(personId,button){
+    if(state.busy)return;
+    if(state.member?.role!=='admin'||!state.user?.id){toast('PDF-Export ist nur für Administratoren freigegeben.','error');return;}
+    if(!window.NXTInterviewPDF?.loadSnapshot){toast('PDF-Modul nicht geladen. Bitte Seite aktualisieren.','error');return;}
+    if(!window.NXT_I18N.confirm('Das PDF enthält personenbezogene Forschungsdaten. Nur auf einer freigegebenen, geschützten Ablage speichern. Fortfahren?'))return;
+    const userId=state.user.id;
+    state.busy=true;if(button)button.disabled=true;
+    try{
+      toast('Interview-PDF wird erstellt ...');
+      const snapshot=await window.NXTInterviewPDF.loadSnapshot(state.db,userId,personId,window.NXT_QUESTIONNAIRE);
+      if(state.user?.id!==userId||state.member?.role!=='admin')throw Error('Keine gültige Anmeldung.');
+      await window.NXTInterviewPDF.download(snapshot);
+      toast('Interview als PDF heruntergeladen.','success');
+    }catch(error){toast('PDF-Download fehlgeschlagen: '+(error.message||error),'error');}
+    finally{state.busy=false;if(button)button.disabled=false;}
+  }
   function renderInterviews(){
     const records=state.people.map(p=>({p,i:state.interviews.find(i=>i.person_id===p.id)}))
       .sort((a,b)=>({'in_progress':0,'planned':1,'completed':2,'declined':3}[a.i?.status||'planned'])-({'in_progress':0,'planned':1,'completed':2,'declined':3}[b.i?.status||'planned']));
-    return pageHead('Erhebung','Interview\u00fcbersicht','Starte neue Gespr\u00e4che, setze Entw\u00fcrfe fort und pr\u00fcfe abgeschlossene Datens\u00e4tze.',`<button class="btn btn-primary" data-action="navigate" data-route="people">${icon('plus')} Interview starten</button>`)+`<div class="panel"><div class="toolbar"><div class="search-wrap">${icon('search')}<input id="interview-search" class="search-input" type="search" placeholder="Name oder Personen-ID suchen ..." value="${esc(state.interviewQuery)}" aria-label="Interviews nach Name oder Personen-ID durchsuchen" aria-controls="interview-list" autocomplete="off" spellcheck="false"></div><span class="muted small" id="interview-count" aria-live="polite">${records.length} von ${state.people.length} Personen</span></div><div id="interview-list">${records.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Person</th><th>Bearbeitung</th><th>Letzte Aktualisierung</th><th>Status</th><th>Aktion</th></tr></thead><tbody>${records.map(({p,i})=>`<tr><td><div class="person-cell"><span class="person-avatar">${esc(initials(p.full_name))}</span><div><strong>${esc(p.full_name)}</strong><small>${esc(p.code)}</small></div></div></td><td>${esc(i?.interviewer_name||'\u2014')}</td><td>${fmtTime(i?.updated_at)}</td><td>${badge(i?.status)}</td><td><button class="btn btn-light btn-sm" data-action="open-interview" data-person="${esc(p.id)}">${i?'Fortsetzen':'Beginnen'} ${icon('chevron',14)}</button></td></tr>`).join('')}</tbody></table></div>`:empty('Personenliste noch leer','Zuerst m\u00fcssen die Interviewpersonen angelegt oder importiert werden.','clipboard','<button class="btn btn-primary" data-action="navigate" data-route="people">Zum Personenverzeichnis</button>')}</div><div id="interview-no-match" class="empty-state" role="status" hidden><div class="empty-icon">${icon('search',25)}</div><h3>Keine Person gefunden</h3><p>Bitte einen anderen Namen oder eine Personen-ID eingeben.</p></div></div>`;
+    return pageHead('Erhebung','Interview\u00fcbersicht','Starte neue Gespr\u00e4che, setze Entw\u00fcrfe fort und pr\u00fcfe abgeschlossene Datens\u00e4tze.',`<button class="btn btn-primary" data-action="navigate" data-route="people">${icon('plus')} Interview starten</button>`)+`<div class="panel"><div class="toolbar"><div class="search-wrap">${icon('search')}<input id="interview-search" class="search-input" type="search" placeholder="Name oder Personen-ID suchen ..." value="${esc(state.interviewQuery)}" aria-label="Interviews nach Name oder Personen-ID durchsuchen" aria-controls="interview-list" autocomplete="off" spellcheck="false"></div><span class="muted small" id="interview-count" aria-live="polite">${records.length} von ${state.people.length} Personen</span></div><div id="interview-list">${records.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Person</th><th>Bearbeitung</th><th>Letzte Aktualisierung</th><th>Status</th><th>Aktion</th></tr></thead><tbody>${records.map(({p,i})=>`<tr><td><div class="person-cell"><span class="person-avatar">${esc(initials(p.full_name))}</span><div><strong>${esc(p.full_name)}</strong><small>${esc(p.code)}</small></div></div></td><td>${esc(i?.interviewer_name||'\u2014')}</td><td>${fmtTime(i?.updated_at)}</td><td>${badge(i?.status)}</td><td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="btn btn-light btn-sm" data-action="open-interview" data-person="${esc(p.id)}">${i?'Fortsetzen':'Beginnen'} ${icon('chevron',14)}</button>${i?.status==='completed'&&state.member?.role==='admin'?`<button type="button" class="btn btn-light btn-sm" data-action="download-interview-pdf" data-person="${esc(p.id)}" title="Interview als PDF herunterladen">${icon('download',14)} PDF herunterladen</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>`:empty('Personenliste noch leer','Zuerst m\u00fcssen die Interviewpersonen angelegt oder importiert werden.','clipboard','<button class="btn btn-primary" data-action="navigate" data-route="people">Zum Personenverzeichnis</button>')}</div><div id="interview-no-match" class="empty-state" role="status" hidden><div class="empty-icon">${icon('search',25)}</div><h3>Keine Person gefunden</h3><p>Bitte einen anderen Namen oder eine Personen-ID eingeben.</p></div></div>`;
   }
   const option = (value,label,selected) => `<option value="${esc(value)}" ${String(value)===String(selected??'')?'selected':''}>${esc(label)}</option>`;
   const selectField = (label,field,items,value,extra='') => `<div class="field"><label>${label}</label><select data-field="${field}" ${extra}>${items.map(([key,name])=>option(key,name,value)).join('')}</select></div>`;
@@ -1222,6 +1238,7 @@
     if(a==='open-nav'){qs('#shell')?.classList.add('nav-open');return;}
     if(a==='close-nav'){qs('#shell')?.classList.remove('nav-open');return;}
     if(a==='refresh'){try{await reloadData();toast('Daten aktualisiert.','success');}catch(err){toast(err.message,'error');}return;}
+    if(a==='download-interview-pdf'){await downloadCompletedInterview(btn.dataset.person,btn);return;}
     if(a==='settings-tab'){state.settingsTab=btn.dataset.tab==='team'?'team':'interviews';render();if(state.settingsTab==='interviews')loadResetAudit().catch(e=>toast(e.message,'error'));return;}
     if(a==='ask-person-purge'){
       if(!window.NXTPersonPurge?.open){toast('Löschfunktion nicht geladen. Bitte Seite aktualisieren.','error');return;}
