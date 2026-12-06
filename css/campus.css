@@ -48,7 +48,7 @@
 .nxt-campus-building.muted{opacity:.47}
 .nxt-campus-building-halo{stroke:#fff;stroke-width:1.4;fill:rgba(255,255,255,.56);filter:drop-shadow(0 4px 9px #0b4f5660)}
 .nxt-campus-building-body{fill:#007e86;stroke:white;stroke-width:3}
-.nxt-campus-building.selected .nxt-campus-building-body{fill:#e08b38;stroke:#fff;stroke-width:4}
+.nxt-campus-building.selected .nxt-campus-building-body{stroke:#fff;stroke-width:4}.nxt-campus-building.selected .nxt-campus-building-halo{stroke:#173b43;stroke-width:2.5}
 .nxt-campus-building>text{font-weight:900;fill:#fff;font-size:17px;paint-order:stroke;stroke:#063e4540;stroke-width:.5px;pointer-events:none}
 .nxt-campus-building .nxt-campus-building-code{font-size:13px;font-weight:850;fill:#004b54;stroke:white;stroke-width:4px;paint-order:stroke}
 .nxt-campus-person{cursor:pointer}.nxt-campus-person circle{fill:#ffd47d;stroke:#335b64;stroke-width:1.5;filter:drop-shadow(0 1px 2px #fff)}

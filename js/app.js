@@ -8,7 +8,7 @@
     db: null, user: null, member: null, people: [], interviews: [], edges: [], locations: [],
     route: 'dashboard', networkLayer:'social', query: '', interviewQuery: '', filter: 'all', peerQuery:'', peerOnly:false, form: null, step: 0, busy: false,
     channel: null, poll: null, modal: '', draftDirty: false, settingsTab:'interviews',
-    network: {controlsOpen:true,layout:'orbit3d',metric:'degree',limit:39,labels:true,hideIsolates:false,onlyInterviewed:false,sizeMode:'degree',depth:72,topic:'all',studioTab:'graphs',multipleEdges:true,showLoops:false,categoryField:'building',enabledCategories:null,componentMode:'weak',componentMin:1,recalculateComponents:true,spread:1,nodeMultiplier:1,canvasHeight:500,showArrows:true,focusId:'',preview:null,previewName:''},resetAudit:[],settingsSearch:'',resetTarget:null
+    network: {controlsOpen:true,layout:'orbit3d',metric:'degree',limit:0,labels:true,hideIsolates:false,onlyInterviewed:false,sizeMode:'degree',depth:72,topic:'all',studioTab:'graphs',multipleEdges:true,showLoops:false,categoryField:'building',enabledCategories:null,componentMode:'weak',componentMin:1,recalculateComponents:true,spread:1,nodeMultiplier:1,canvasHeight:500,showArrows:true,focusId:'',preview:null,previewName:''},resetAudit:[],settingsSearch:'',resetTarget:null
   };
   const I = {
     layout:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -113,13 +113,13 @@
   }
 
   function networkPrefs(){
-    if(!state.network)state.network={controlsOpen:true,layout:'orbit3d',metric:'degree',limit:39,labels:true,hideIsolates:false,onlyInterviewed:false,sizeMode:'degree',depth:72,topic:'all',studioTab:'graphs',multipleEdges:true,showLoops:false,categoryField:'building',enabledCategories:null,componentMode:'weak',componentMin:1,recalculateComponents:true,spread:1,nodeMultiplier:1,canvasHeight:500,showArrows:true,focusId:'',preview:null,previewName:''};
+    if(!state.network)state.network={controlsOpen:true,layout:'orbit3d',metric:'degree',limit:0,labels:true,hideIsolates:false,onlyInterviewed:false,sizeMode:'degree',depth:72,topic:'all',studioTab:'graphs',multipleEdges:true,showLoops:false,categoryField:'building',enabledCategories:null,componentMode:'weak',componentMin:1,recalculateComponents:true,spread:1,nodeMultiplier:1,canvasHeight:500,showArrows:true,focusId:'',preview:null,previewName:''};
     return state.network;
   }
   function computeNetworkModel(){
     const prefs=networkPrefs();
     const sourcePeople=prefs.preview?.people||state.people,sourceEdges=prefs.preview?.edges||state.edges;
-    const byId=new Map(sourcePeople.map(person=>[person.id,{person,inDegree:0,outDegree:0,degree:0,building:clean(person.building||'')||'Ohne Gebäude'}]));
+    const byId=new Map(sourcePeople.map(person=>[person.id,{person,inDegree:0,outDegree:0,degree:0,building:window.NXTNetworkViz?.normalBuilding(person.building)||clean(person.building||'')||'Ohne Gebäude'}]));
     const interviewStatus=new Map(prefs.preview?sourcePeople.map(person=>[person.id,'completed']):state.interviews.map(i=>[i.person_id,i.status]));
     const validEdges=[];const edgePairs=new Set();
     for(const e of sourceEdges){
@@ -253,7 +253,7 @@
   function renderNetworkScene(model,fullscreen=false){
     const prefs=model.prefs,visible=model.visible.length,edges=model.visibleEdges.length;
     const buildings=[...new Set(model.visible.map(n=>prefs.categoryField==='role_group'?n.person.role_group||'Ohne Angabe':n.building))].sort((a,b)=>a.localeCompare(b,'de'));
-    const buildingLegend=buildings.map(building=>`<span class="building-legend-item"><i style="background:${window.NXTNetworkViz?.colorFor?.(building)||'#008b92'}"></i>${esc(prefs.categoryField==='role_group'?building:building==='Ohne Gebäude'?'Standort offen':`Geb. ${building}`)}</span>`).join('');
+    const buildingLegend=buildings.map(building=>`<span class="building-legend-item"><i style="background:${window.NXTNetworkViz?.colorFor?.(building,prefs.categoryField)||'#008b92'}"></i>${esc(prefs.categoryField==='role_group'?building:building==='Ohne Gebäude'?'Standort offen':`Geb. ${building}`)}</span>`).join('');
     return `<div class="network-scene ${fullscreen?'fullscreen':''}"><div class="network-canvas-shell" style="height:${Number(prefs.canvasHeight)||500}px"><canvas class="network-graph-canvas" tabindex="0" role="img" aria-label="Interaktives gerichtetes Netzwerk mit ${visible} Personen und ${edges} Kanten. Mit Maus oder Finger drehen, mit Mausrad zoomen. Pfeiltasten verändern die Ansicht.">Ihr Browser unterstützt die Netzwerkvisualisierung nicht.</canvas><div class="network-tooltip" hidden></div></div><div class="network-scene-meta"><span class="pill">${visible} von ${model.nodes.length} Knoten</span><span class="pill">${edges} sichtbare Kanten</span><span class="pill">${prefs.layout==='orbit3d'?'Interaktives 3D':prefs.layout==='building'?'Gebäude-Cluster':'2D Kreis'}</span></div><div class="building-legend" aria-label="Legende der Gebäudefarben">${buildingLegend}</div><p class="network-selection" aria-live="polite">Knoten auswählen, um Beziehungen hervorzuheben.</p><p class="network-legend">Farbe: Gebäude · Größe: ${prefs.sizeMode==='degree'?'Gesamtgrad':prefs.sizeMode==='in'?'In-Degree':prefs.sizeMode==='out'?'Out-Degree':prefs.sizeMode==='between'?'Betweenness':'einheitlich'} · Pfeile: Richtung der Nennung · 3D-Positionen: algorithmisch, keine realen Standorte.</p></div>`;
   }
   function mountNetworkVisuals(host=document){

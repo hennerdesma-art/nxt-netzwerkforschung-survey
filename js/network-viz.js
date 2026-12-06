@@ -7,7 +7,17 @@
   const sharedView = {yaw:-0.38,pitch:0.25,zoom:1.26};
   const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
   function hash(str){let h=2166136261;for(const ch of String(str)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
-  function colorFor(building){return palette[hash(building||'?')%palette.length]}
+  const buildingColors=Object.freeze({'16':'#008B92','17':'#3465B4','21':'#D18B28','D':'#8056A8','5':'#42845A'});
+  function normalBuilding(value){
+    const raw=String(value??'').trim();
+    if(/^(?:alice[\s-]+salomon[\s-]+haus)$/i.test(raw))return 'D';
+    const match=raw.match(/^(?:(?:geb[aä]ude|geb\.?|bau)\s*)?(5|16|17|21|d)(?:\s*\([^)]*\))?$/i);
+    return match?match[1].toUpperCase():'';
+  }
+  function colorFor(building,category='building'){
+    if(category==='role_group')return palette[hash(building||'?')%palette.length];
+    return buildingColors[normalBuilding(building)]||'#94A3B8';
+  }
   function normalizedLayout(nodes,edges,layout){
     const n=nodes.length;
     if(layout==='circle')return nodes.map((node,i)=>{
@@ -72,7 +82,7 @@
       if(nw!==W||nh!==H||ndpr!==dpr){W=nw;H=nh;dpr=ndpr;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr)}
     }
     function projection(p){
-      const cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
+      const yaw=twoD?0:view.yaw,pitch=twoD?0:view.pitch;const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
       const x=p.x*cy+p.z*sy,z=-p.x*sy+p.z*cy;
       const y=p.y*cp-z*sp, z2=p.y*sp+z*cp;
       const f=twoD?1:3.7/(3.7-z2*(Number(prefs.depth??72)/100));
@@ -112,7 +122,7 @@
         const unrelated=focus>=0&&i!==focus&&!adjacent.get(focus).has(i);
         const r=radius(node)*p.s*(near?1.2:1);
         ctx.globalAlpha=unrelated?.22:node.degree===0?.58:1;
-        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=colorFor(prefs.categoryField==='role_group'?node.role_group:node.building);ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=colorFor(prefs.categoryField==='role_group'?(node.role_group||'Ohne Angabe'):node.building,prefs.categoryField);ctx.fill();
         ctx.lineWidth=near?3.5:2;ctx.strokeStyle='#fff';ctx.stroke();
         if(near){ctx.beginPath();ctx.arc(p.x,p.y,r+5,0,Math.PI*2);ctx.strokeStyle='#45a5a6';ctx.lineWidth=2;ctx.stroke()}
         ctx.globalAlpha=1;
@@ -164,5 +174,5 @@
     controllers.add(c);return c;
   }
   function cleanup(){for(const c of controllers)c.destroy();controllers.clear()}
-  window.NXTNetworkViz={mount,cleanup,colorFor};
+  window.NXTNetworkViz={mount,cleanup,colorFor,normalBuilding};
 })();
