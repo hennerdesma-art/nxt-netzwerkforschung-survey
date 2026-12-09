@@ -29,13 +29,22 @@ jobs:
           node tests/i18n_smoke.cjs
           node --check js/interview-pdf.js
           node tests/interview_pdf_smoke.cjs
+          node --check js/analytics-v2.js
+          node --check js/analytics-v2-ui.js
+          node tests/analytics-v2-smoke.js
+      - name: Install pinned browser-test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify V2 browser and V1 navigation
+        run: node tests/analytics-v2-browser.cjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare public website only
         run: |
           mkdir -p site
           cp index.html .nojekyll site/
-          cp -R css js assets site/
+          cp -R css js assets analytics site/
       - name: Upload public website
         uses: actions/upload-pages-artifact@v4
         with:
