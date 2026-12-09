@@ -29,7 +29,7 @@ function createSocioSpatialAnalytics(){
     function cell(rows){
       const ps=rows.length,es=rows.map(p=>edgeMap.get(pairKey(p))).filter(Boolean),ne=es.length,valid=es.filter(p=>knownB3(a,p)),nv=valid.length;
       const showPairs=enough(ps,total)&&support(rows)>=MIN;
-      const showEdges=showPairs&&safe(ne,ps)&&safe(ne,edgeTotal)&&(!ne||support(es)>=MIN);
+      const showEdges=showPairs&&safe(ne,ps)&&(edgeTotal===0||safe(ne,edgeTotal))&&(!ne||support(es)>=MIN);
       // A frequency row cannot reveal the count of an otherwise masked edge
       // cell; small missing-weight complements are also suppressed.
       const showB3=showEdges&&enough(nv,ne)&&support(valid)>=MIN;
@@ -85,6 +85,7 @@ function createSocioSpatialAnalytics(){
     // scientific activation must populate the official AP01 fields separately.
     const model=(data.routing?.models||[]).find(m=>m.status==="validated"&&typeof m.review_note==="string"&&m.review_note.trim()&&m.graph?.complete===true&&m.graph?.atomic_segments===true&&m.graph?.edges?.length>0&&m.graph.edges.every(e=>e.atomic===true));
     if(!model)return {ready:false,reason:"model_pending"};
+    if(pairs.some(p=>p.path_overlap_model_version!==model.version))return {ready:false,reason:"version_pending"};
     return {ready:true,q1,q2,modelVersion:model.version};
   }
   function k11(a){
@@ -149,7 +150,7 @@ function createSocioSpatialAnalytics(){
     return panel("K11 · Gebäude × Fach","Personenzahlen im internen Forschungskontext. Keine Zeilen- oder Spaltensummen.",body+privacy());
   }
   function overlapPending(r){
-    const detail=r.reason==="class_mismatch"?"Die importierten Überschneidungsklassen entsprechen nicht den festen Tertilgrenzen.":r.reason==="model_pending"?"Es liegt noch kein freigegebenes, vollständig segmentiertes Wegenetz vor.":"Die vollständigen, wissenschaftlich freigegebenen R3-Paarwerte fehlen.";
+    const detail=r.reason==="class_mismatch"?"Die importierten Überschneidungsklassen entsprechen nicht den festen Tertilgrenzen.":r.reason==="model_pending"?"Es liegt noch kein freigegebenes, vollständig segmentiertes Wegenetz vor.":r.reason==="version_pending"?"Die Paarwerte sind noch nicht eindeutig einer validierten Modellversion zugeordnet.":"Die vollständigen, wissenschaftlich freigegebenen R3-Paarwerte fehlen.";
     return panel("R3 / R5 · Wegeüberschneidung","Noch keine wissenschaftliche Auswertung verfügbar.",`<div class="socio-pending" data-socio-overlap="pending"><strong>Datenbasis ausstehend</strong><p>${esc(detail)} Die 0-m-Klasse wird nicht mit fehlenden Werten aufgefüllt.</p><a class="text-link" href="#spatial">Zum Bereich Spatial Network / Wegenetz</a></div>${note("Das vorläufige Eingangsmodell aus AP 04 darf nicht als vollständiger Wegabschnittsgraph verwendet werden.",true)}`);
   }
   function overlapHtml(s,r,prefs){
