@@ -19,11 +19,11 @@ function mockSupabase(){
   // Entirely synthetic, same-origin fake session for browser-only tests.
   const key="nxt-test-session";
   const user={id:"test-research-member",email:"test@example.invalid"};
-  const persons=Array.from({length:8},(_,i)=>({person_id:"synthetic-"+i,person_code:"TEST-"+i,status_group:"Professor:in",discipline:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",discipline_key:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",age_group:i<2?1:3,building:i<4?"16":"21",room:"100",floor:"OG1",presence_days:["Mo","Di"],presence_day_count:2,remote_days:["Fr"],remote_day_count:1,interview_version:1,before_nxt:true}));
+  const persons=Array.from({length:8},(_,i)=>({person_id:"synthetic-"+i,person_code:"P"+String(i+1).padStart(3,"0"),status_group:"Professor:in",discipline:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",discipline_key:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",age_group:i<2?1:3,building:i<4?"16":"21",room:String(100+i),floor:"OG1",presence_days:["Mo","Di"],presence_day_count:2,remote_days:["Fr"],remote_day_count:1,interview_version:1,before_nxt:true}));
   const pairs=[];
   for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
     const a=persons[i],b=persons[j],same=a.building===b.building,within=same&&j===i+1,cross=!same&&j===i+4,tie=within||cross,f=tie?(within&&i%2===0?4:2):null,dist=same?10:500;
-    pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:same,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
+    pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:false,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
   }
   const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_routing_models:[{version:'synthetic-draft',status:'draft',source_ref:'Synthetic gateway model',source_date:'2026-01-01',limitations:['No scientific activation'],graph:{unit:'m',complete:false,atomic_segments:false,nodes:[{id:'E16',label:'Test entrance A',kind:'entrance',building:'16'},{id:'B16',label:'Test bridge A',kind:'bridge_end',building:'16'},{id:'B17',label:'Test bridge B',kind:'bridge_end',building:'17'},{id:'E17',label:'Test entrance B',kind:'entrance',building:'17'}],edges:[{id:'access-a',a:'E16',b:'B16',length_m:10,kind:'access',atomic:false},{id:'bridge',a:'B16',b:'B17',length_m:20,kind:'bridge',atomic:false},{id:'access-b',a:'B17',b:'E17',length_m:30,kind:'access',atomic:false}]}}],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
   const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
@@ -111,7 +111,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.keyboard.press('Escape');
     assert.equal(await p.locator('.social-expanded').count(),0);
     await p.locator('[data-social-control="focus"]').selectOption('synthetic-0');
-    assert.match(await p.locator('[data-social-focus]').innerText(),/TEST-0/);
+    assert.match(await p.locator('[data-social-focus]').innerText(),/P001/);
     await p.locator('[data-social-control="ties"]').selectOption('unknown');
     assert.equal(await p.locator('[data-edge-key]').count(),1,'Unknown B3 remains an unweighted edge');
     await p.locator('[data-social-tab="matrix"]').click();
@@ -283,10 +283,44 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('[data-model-clear]:not([disabled])').waitFor();
     await p.locator('[data-model-clear]').click();
     assert.match(await p.locator('[data-model-feedback]').innerText(),/Ergebnis entfernt/);
-    for(const [route,title] of [['quality','Data Quality & Export']]){
-      await p.locator('.v2-nav [data-route="'+route+'"]').click();await text(p,'#v2-heading',title);
-      assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/i);
-    }
+    await p.locator('.v2-nav [data-route="quality"]').click();
+    await text(p,'#v2-heading','Data Quality & Export');
+    await p.getByRole('heading',{name:'Strukturelle Datenvalidierung',exact:true}).waitFor();
+    assert.match(await p.locator('[data-quality-content]').innerText(),/Strukturelle Prüfungen bestanden/);
+    await p.locator('[data-quality-tab="privacy"]').click();
+    assert.match(await p.locator('[data-quality-content]').innerText(),/Pseudonymisierte Daten sind keine anonymen Daten/);
+    await p.locator('[data-quality-tab="export"]').click();
+    assert.equal(await p.locator('[data-export-id="models"]').isDisabled(),true);
+    await p.locator('[data-export-consent]').check();
+    const [download]=await Promise.all([p.waitForEvent('download'),p.locator('[data-export-id="models"]').click()]);
+    assert.equal(download.suggestedFilename(),'NXT_AP06_models_input.json');
+    const downloaded=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+    assert.equal(downloaded.person_codes.length,8);
+    assert.equal(downloaded.distance_basis,'imported_office_matrix');
+    assert.equal(downloaded.path_overlap_per_100m,null);
+    assert.ok(downloaded.attributes.every(x=>/^F[0-9]+$/.test(x.discipline_key)&&/^B[0-9]+$/.test(x.building)&&!('room' in x)));
+    assert.ok(!JSON.stringify(downloaded).includes('synthetic-'));
+    const bytes=fs.readFileSync(await download.path());
+    assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),result.input_sha256);
+    await p.locator('[data-export-id="pairs"]:not([disabled])').waitFor();
+    const [csvDownload]=await Promise.all([p.waitForEvent('download'),p.locator('[data-export-id="pairs"]').click()]);
+    assert.equal(csvDownload.suggestedFilename(),'NXT_dyads.csv');
+    const pairCsv=fs.readFileSync(await csvDownload.path(),'utf8');
+    assert.equal(pairCsv.trimEnd().split(/\r?\n/).length,29);
+    assert.ok(!pairCsv.includes('synthetic-'));
+    await p.locator('[data-export-id="manifest"]:not([disabled])').waitFor();
+    const [manifestDownload]=await Promise.all([p.waitForEvent('download'),p.locator('[data-export-id="manifest"]').click()]);
+    const manifest=JSON.parse(fs.readFileSync(await manifestDownload.path(),'utf8'));
+    assert.equal(manifest.files.find(x=>x.name===download.suggestedFilename()).sha256,result.input_sha256);
+    await p.locator('[data-export-id="models"]:not([disabled])').waitFor();
+    // Revocation in same tab, without auth-event notification, must fail closed on click.
+    await p.evaluate(()=>localStorage.setItem('nxt-test-session','inactive'));
+    await p.locator('[data-export-id="models"]').click();
+    await p.getByRole('heading',{name:'Kein Zugriff'}).waitFor();
+    assert.equal(await p.locator('[data-export-id]').count(),0);
+    await p.evaluate(()=>localStorage.setItem('nxt-test-session','active'));
+    await p.locator('[data-action="refresh"]').click();
+    await p.locator('[data-quality]').waitFor();
     await p.locator('.v2-nav [data-route="overview"]').click();await ready(p);
     await p.setViewportSize({width:390,height:844});
     await p.locator('.v2-nav [data-route="social"]').click();
@@ -308,6 +342,9 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.v2-nav [data-route="models"]').click();
     await p.locator('[data-model-tab="readiness"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile model page must not overflow');
+    await p.locator('.v2-nav [data-route="quality"]').click();
+    await p.locator('[data-quality-tab="export"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile export cards must not overflow');
     await p.locator('.v2-nav [data-route="overview"]').click();
     await ready(p);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile page must not overflow horizontally');
@@ -337,6 +374,6 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
     assert.equal(await d.locator('[data-kpi]').count(),0);
     await denied.close();
-    console.log('AP06 browser tests passed: AP01–AP05 regression, model readiness, model tabs, snapshot-bound JSON import, invalid-file rejection, fixed model population, mobile and shared authentication.');
+    console.log('AP07 browser tests passed: AP01–AP06 regression, protected export consent, actual JSON/CSV downloads, exact R input fingerprint, manifest, membership revocation, mobile and shared authentication.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(err=>{console.error(err);process.exitCode=1;});
