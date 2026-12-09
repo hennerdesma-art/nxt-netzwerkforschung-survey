@@ -90,7 +90,7 @@ network_stats<-function(y){
 ergm_fit<-function(y,x,simulations=SIMS){
   nw<-network::network(y,directed=FALSE,matrix.type="adjacency",loops=FALSE)
   # Assign matrices into formula environment; safe fixed term names only.
-  env<-new.env(parent=asNamespace("ergm"));env$nw<-nw
+  env<-new.env(parent=environment());env$nw<-nw
   for(k in names(x))assign(k,x[[k]],envir=env)
   rhs<-paste(c("edges","gwdegree(0.5,fixed=TRUE)","gwesp(0.5,fixed=TRUE)",paste0("edgecov(",names(x),")")),collapse=" + ")
   form<-as.formula(paste("nw ~",rhs),env=env)
@@ -162,9 +162,9 @@ run_variant<-function(prepared,variant){
   warnings<-0L
   capture<-function(expr)withCallingHandlers(expr,warning=function(w){warnings<<-warnings+1L;invokeRestart("muffleWarning")})
   set.seed(SEED)
-  e<-tryCatch(capture(ergm_fit(y,x)),error=function(e){message("ERGM/GOF failed; inspect local diagnostics.");NULL})
+  e<-tryCatch(capture(ergm_fit(y,x)),error=function(e){message("ERGM/GOF failed: ",conditionMessage(e));NULL})
   if(is.null(e)){out$status<-"failed";out$diagnostics$code<-"fit_failed";out$diagnostics$warnings<-warnings;return(out)}
-  q<-tryCatch(capture(mrqap_fit(y,x)),error=function(e){message("MRQAP failed; inspect local diagnostics.");NULL})
+  q<-tryCatch(capture(mrqap_fit(y,x)),error=function(e){message("MRQAP failed: ",conditionMessage(e));NULL})
   if(is.null(q)){out$status<-"failed";out$diagnostics$code<-"mrqap_failed";out$diagnostics$warnings<-warnings;return(out)}
   out$status<-"estimated";out$ergm<-e$coefficients;out$mrqap<-q;out$gof<-e$gof;out$conditional_effects<-e$effects
   out$diagnostics<-list(code="review_required",min_ess=e$min_ess,warnings=warnings,aic=e$aic,bic=e$bic,h02_support=TRUE)
@@ -194,11 +194,16 @@ self_test<-function(){
   cat("AP06 R self-test passed: complete-case population, full-model gate, rank, support, MRQAP-SPP API and network summaries.\n")
 }
 args<-commandArgs(trailingOnly=TRUE)
-if(identical(args,"--self-test")){self_test()}else{
+if(identical(args,"--self-test")){self_test()}else if(identical(args,"--fit-self-test")){
+  p<-prepare(synthetic(),"distance_only");set.seed(SEED)
+  fit<-ergm_fit(p$a$main,p$x,20L)
+  stopifnot(length(fit$coefficients)==3L+length(p$x),length(fit$gof)==7L,all(is.finite(unlist(fit$effects))))
+  cat("AP06 synthetic MCMLE, conditional effects and simulation test passed.\n")
+}else{
   if(length(args)!=3L||file.exists(args[2]))stop("Usage: Rscript analysis/ap06-models.R INPUT.json OUTPUT.json full|distance_only (new output path)")
   if(!all(vapply(c("jsonlite","digest","network","ergm","sna","igraph","coda"),requireNamespace,logical(1),quietly=TRUE)))stop("Required R packages missing")
   d<-jsonlite::fromJSON(args[1],simplifyVector=FALSE);prepared<-prepare(d,args[3])
-  result<-list(schema_version=SCHEMA,method_version=VERSION,input_sha256=digest::digest(file=args[1],algo="sha256",serialize=FALSE),
+  result<-list(schema_version=SCHEMA,method_version=VERSION,input_sha256=digest::digest(args[1],file=TRUE,algo="sha256",serialize=FALSE),
     scope=args[3],seed=SEED,persons=prepared$n,source_persons=prepared$source_n,excluded_persons=prepared$source_n-prepared$n,
     distance_basis=prepared$basis,presence_policy=prepared$policy,presence_correlation=prepared$correlation,
     runs=lapply(VARIANTS,function(k)run_variant(prepared,k)),packages=c(list(R=paste(R.version$major,R.version$minor,sep=".")),setNames(lapply(c("ergm","sna","network","igraph","coda"),function(k)as.character(packageVersion(k))),c("ergm","sna","network","igraph","coda"))),review_required=TRUE)
