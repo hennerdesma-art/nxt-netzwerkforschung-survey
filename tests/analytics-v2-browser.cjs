@@ -23,7 +23,7 @@ function mockSupabase(){
   const pairs=[];
   for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
     const a=persons[i],b=persons[j],same=a.building===b.building,within=same&&j===i+1,cross=!same&&j===i+4,tie=within||cross,f=tie?(within&&i%2===0?4:2):null,dist=same?10:500;
-    pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:f,frequency_max:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:same,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
+    pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:same,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
   }
   const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
   const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
@@ -100,6 +100,36 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.v2-nav [data-route="social"]').click();
     await text(p,'#v2-heading','Social Network');
     assert.match(await p.locator('#v2-results').innerText(),/4 Personen/);
+    await p.locator('[data-social-svg]').waitFor();
+    assert.equal(await p.locator('[data-social-node]').count(),4,'Filtered graph population');
+    assert.equal(await p.locator('[data-edge-key]').count(),3,'Undirected edges drawn once');
+    await p.locator('[data-social-control="layout"]').selectOption('3d');
+    assert.equal(await p.locator('[data-social-node]').count(),4);
+    await p.locator('[data-social-action="zoom-in"]').click();
+    await p.locator('[data-social-action="fullscreen"]').click();
+    await p.locator('.social-expanded[role="dialog"]').waitFor();
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('.social-expanded').count(),0);
+    await p.locator('[data-social-control="focus"]').selectOption('synthetic-0');
+    assert.match(await p.locator('[data-social-focus]').innerText(),/TEST-0/);
+    await p.locator('[data-social-control="ties"]').selectOption('unknown');
+    assert.equal(await p.locator('[data-edge-key]').count(),1,'Unknown B3 remains an unweighted edge');
+    await p.locator('[data-social-tab="matrix"]').click();
+    await p.locator('[data-social-matrix="binary"]').waitFor();
+    assert.equal(await p.locator('[data-social-matrix] td.present').count(),6,'Symmetric binary matrix counts each edge twice');
+    await p.locator('[data-social-control="matrixMode"]').selectOption('weighted');
+    assert.equal(await p.locator('[data-social-matrix] td.unknown').count(),2,'Missing frequency distinct from absence');
+    await p.locator('[data-social-tab="metrics"]').click();
+    await p.getByRole('heading',{name:'Betweenness · K16'}).waitFor();
+    assert.match(await p.locator('[data-social-content]').innerText(),/keine personenbezogene Rangliste/);
+    await p.locator('[data-social-tab="homophily"]').click();
+    await p.getByRole('heading',{name:'E-I-Index · K10'}).waitFor();
+    assert.match(await p.locator('[data-social-content]').innerText(),/1\.000/);
+    await p.locator('[data-social-tab="clusters"]').click();
+    await p.getByRole('heading',{name:'Clusteranalyse · K18'}).waitFor();
+    assert.match(await p.locator('[data-social-content]').innerText(),/R-Ergebnis ausstehend/);
+    await p.locator('[data-social-tab="graph"]').click();
+    await p.locator('[data-social-control="ties"]').selectOption('all');
     await p.locator('.v2-nav [data-route="overview"]').click();
     await text(p,'[data-kpi="N"]','4');
     await p.locator('[data-action="reset"]').first().click();
@@ -128,6 +158,13 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     }
     await p.locator('.v2-nav [data-route="overview"]').click();await ready(p);
     await p.setViewportSize({width:390,height:844});
+    await p.locator('.v2-nav [data-route="social"]').click();
+    await p.locator('[data-social-tab="matrix"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile adjacency matrix must stay inside its scrolling region');
+    await p.locator('[data-social-tab="graph"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile network graph must not overflow');
+    await p.locator('.v2-nav [data-route="overview"]').click();
+    await ready(p);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile page must not overflow horizontally');
     await p.locator('[data-mode="explore"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile filter layout must not overflow');
