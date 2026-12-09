@@ -94,7 +94,8 @@ ergm_fit<-function(y,x,simulations=SIMS){
   for(k in names(x))assign(k,x[[k]],envir=env)
   rhs<-paste(c("edges","gwdegree(0.5,fixed=TRUE)","gwesp(0.5,fixed=TRUE)",paste0("edgecov(",names(x),")")),collapse=" + ")
   form<-as.formula(paste("nw ~",rhs),env=env)
-  fit<-ergm::ergm(form,estimate="MLE",control=ergm::control.ergm(seed=SEED,MCMC.burnin=16384,MCMC.interval=1024,MCMC.samplesize=4096,MCMLE.maxit=40))
+  set.seed(SEED)
+  fit<-ergm::ergm(form,estimate="MLE",control=ergm::control.ergm(MCMC.burnin=16384,MCMC.interval=1024,MCMC.samplesize=4096,MCMLE.maxit=40))
   beta<-coef(fit);cov<-vcov(fit);se<-sqrt(diag(cov))
   if(length(beta)!=3+length(x)||any(!is.finite(beta))||any(!is.finite(se))||any(se<=0)||any(abs(beta)>100)||any(se>100))stop("Invalid or unstable MCMLE coefficients")
   term<-c("edges","gwdegree","gwesp",names(x))
@@ -149,9 +150,9 @@ mrqap_fit<-function(y,x,reps=REPS){
   beta<-as.numeric(q$coefficients)
   if(length(beta)!=length(x)+1L||any(!is.finite(beta)))stop("Invalid MRQAP coefficient")
   # netlm's two-sided empirical tail probability, not classical t-test.
-  pv<-as.numeric(q$pgreqabstest)
+  pv<-as.numeric(q$pgreqabs)
   if(length(pv)!=length(beta)||any(!is.finite(pv))||any(pv<0|pv>1))stop("MRQAP permutation diagnostics unavailable")
-  lapply(seq_along(beta),function(i)list(term=c("edges",names(x))[i],estimate=beta[i],p=pv[i],permutations=reps))
+  lapply(seq_along(beta),function(i)list(term=c("edges",names(x))[i],estimate=beta[i],p=(1+reps*pv[i])/(reps+1),permutations=reps))
 }
 run_variant<-function(prepared,variant){
   y<-prepared$a[[variant]];x<-prepared$x
