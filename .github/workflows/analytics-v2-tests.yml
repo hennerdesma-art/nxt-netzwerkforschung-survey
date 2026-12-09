@@ -40,6 +40,8 @@ jobs:
           node tests/analytics-v2-spatial-smoke.cjs
           node --check js/analytics-v2-socio.js
           node tests/analytics-v2-socio-smoke.cjs
+          node --check js/analytics-v2-models.js
+          node tests/analytics-v2-models-smoke.cjs
       - name: Install pinned browser-test dependency
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
@@ -54,6 +56,27 @@ jobs:
       - name: Install R and analysis packages
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends r-base-core r-cran-igraph r-cran-jsonlite
+          sudo apt-get install -y --no-install-recommends r-base-core r-cran-igraph r-cran-jsonlite r-cran-sna
       - name: Synthetic K18 reference check
-        run: Rscript analysis/k18-clusters.R --self-test
+        run: |
+          Rscript analysis/k18-clusters.R --self-test
+          Rscript analysis/ap06-models.R --self-test
+  ergm-method:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.2'
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::ergm
+            any::network
+            any::igraph
+            any::coda
+          needs: check
+      - name: Synthetic MCMLE and simulation test
+        run: Rscript analysis/ap06-models.R --fit-self-test
