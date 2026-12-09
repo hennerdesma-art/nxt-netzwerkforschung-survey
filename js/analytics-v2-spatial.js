@@ -76,7 +76,7 @@ function createSpatialAnalytics(){
   function zoneFor(r,assignment){
     // No implicit zero or entrance proxy. An approved assignment explicitly
     // attests that all E9 target categories and office reference were checked.
-    if(!r.certified||assignment?.targets_complete!==true||!Array.isArray(assignment.target_node_ids))return null;
+    if(!r.certified||assignment?.office_verified!==true||assignment.targets_complete!==true||!Array.isArray(assignment.target_node_ids))return null;
     const office=r.nodes.get(assignment.office_node_id);
     if(!office||office.kind!=="office"||!office.building)return null;
     const entrances=[...r.nodes.values()].filter(n=>n.kind==="entrance"&&n.building===office.building)
@@ -98,7 +98,7 @@ function createSpatialAnalytics(){
     const out=[];
     for(let i=0;i<persons.length;i++)for(let j=i+1;j<persons.length;j++){
       const a=persons[i].person_id,b=persons[j].person_id,x=byId.get(a),y=byId.get(b),za=zones.get(a),zb=zones.get(b);
-      const walking=r.certified&&r.nodes.get(x?.office_node_id)?.kind==="office"&&r.nodes.get(y?.office_node_id)?.kind==="office"?r.shortest(x.office_node_id,y.office_node_id)?.distance_m??null:null;
+      const walking=r.certified&&x?.office_verified===true&&y?.office_verified===true&&r.nodes.get(x.office_node_id)?.kind==="office"&&r.nodes.get(y.office_node_id)?.kind==="office"?r.shortest(x.office_node_id,y.office_node_id)?.distance_m??null:null;
       const overlap=za&&zb?[...za].filter(id=>zb.has(id)).reduce((s,id)=>s+r.edges.get(id).um,0)/1e6:null;
       out.push({person_a_id:a<b?a:b,person_b_id:a<b?b:a,walking_distance_m:walking,path_overlap_m:overlap,path_overlap_per_100m:overlap===null?null:overlap/100,path_overlap_class:null});
     }
@@ -202,7 +202,7 @@ function createSpatialAnalytics(){
       const active=b.id===prefs.focusBuilding,c=colors[b.id]||"#879AA3";
       return `<g class="spatial-building-pin" data-spatial-building="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.label)} auswählen" aria-pressed="${active}" transform="translate(${b.x} ${b.y})"><circle r="${active?21:17}" fill="${c}" opacity="${b.count&&b.show?1:.75}" stroke="white" stroke-width="${active?4:2.5}"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="12" font-weight="750">${esc(b.id)}</text><rect x="-32" y="23" width="64" height="23" rx="6" fill="#fff" stroke="${c}"/><text y="38" text-anchor="middle" fill="#28434B" font-size="11" font-weight="700">${b.show?num(b.count)+" Pers.":"–"}</text></g>`;
     }).join("")}</svg><div class="social-zoom"><button type="button" class="btn btn-light" data-spatial-action="zoom-in" aria-label="Campuskarte vergrößern">+</button><button type="button" class="btn btn-light" data-spatial-action="zoom-out" aria-label="Campuskarte verkleinern">−</button><button type="button" class="btn btn-light" data-spatial-action="reset-map">Reset</button></div></div>`;
-    const floors=selected&&selected.show&&selected.count>=MIN?unique(selected.people.map(p=>p.floor??null)).sort().map(f=>{const k=selected.people.filter(p=>(p.floor??null)===f).length;return row(f??"Etage unbekannt",countText(k,selected.count));}).join(""):"";
+    const floors=selected&&selected.show&&selected.count>=MIN?unique(selected.people.map(p=>p.floor??null)).sort().map(f=>({floor:f,count:selected.people.filter(p=>(p.floor??null)===f).length})).filter(f=>enough(f.count,selected.count)).map(f=>row(f.floor??"Etage unbekannt",num(f.count))).join(""):"";
     const overview=rows.map(b=>row(b.label,b.show?num(b.count)+" Personen":"–")).join("");
     const focus=selected?panel("Gebäudedetails · "+selected.id,"Bürostandort, nicht aktuelle Anwesenheit.",`<div class="v2-metric-list">${row("Personen",selected.show?num(selected.count):"–")}${row("Etagen",floors?"Gruppiert":"Nicht ausgewiesen")}${floors}</div>`):panel("Gebäudedetails","Gebäude auf der Karte auswählen.",note("Auswahl dient der Darstellung. Für eine neue Analysepopulation die globalen Gebäudefilter verwenden."));
     return `${panel("Campus · 2,5D Übersicht","Vorhandene NXT-Illustration mit schematischen Positionen, keine Entfernungs- oder Wegekarte.",`<div class="social-checks">${check("showLinks","Gebäudeübergreifende Austauschbeziehungen",prefs.showLinks)}${check("showPlaces","Genannte Campusorte (C7)",prefs.showPlaces)}</div>${map}<div class="social-legend"><span><i class="social-line weak"></i> Austauschbeziehung (kein Laufweg)</span><span>● Bürogebäude</span><span>▪ Campusort · illustrative Position</span></div>${note("Die Bildkoordinaten und Gebäudehöhen sind nicht metrisch kalibriert. Eine gestrichelte Linie zeigt eine aggregierte soziale Beziehung, niemals einen Fußweg.")}`)}<div class="v2-grid">${panel("Bürostandorte","Personen nach konsolidierter Gebäudezuordnung.",`<div class="v2-metric-list">${overview}</div>`)}${focus}</div>${privacyNote()}`;
@@ -249,6 +249,7 @@ function createSpatialAnalytics(){
     let drag=null;
     function setView(){
       const svg=content.querySelector("[data-spatial-map]");if(!svg)return;
+      svg.classList.toggle("spatial-pannable",local.zoom>1);
       svg.setAttribute("viewBox",`${500-500/local.zoom+local.panX} ${281.5-281.5/local.zoom+local.panY} ${1000/local.zoom} ${563/local.zoom}`);
     }
     function zoom(f){local.zoom=Math.max(1,Math.min(4,local.zoom*f));if(local.zoom===1){local.panX=0;local.panY=0;}setView();}
@@ -257,6 +258,7 @@ function createSpatialAnalytics(){
       content.innerHTML=local.tab==="campus"?campusHtml(a,data,campus,local):local.tab==="distance"?distancesHtml(a,data,local):local.tab==="places"?placesHtml(a,data,local):local.tab==="presence"?presenceHtml(a):routingHtml(a,data,local);
       const svg=content.querySelector("[data-spatial-map]");
       if(svg){
+        setView();
         svg.addEventListener("pointerdown",e=>{if(local.zoom<=1||e.target.closest("[data-spatial-building]")||e.button!==0&&e.pointerType==="mouse")return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,px:local.panX,py:local.panY};svg.setPointerCapture?.(e.pointerId);});
         svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const s=1000/local.zoom/Math.max(1,svg.getBoundingClientRect().width);local.panX=Math.max(-500,Math.min(500,drag.px-(e.clientX-drag.x)*s));local.panY=Math.max(-281.5,Math.min(281.5,drag.py-(e.clientY-drag.y)*s));setView();});
         for(const event of ["pointerup","pointercancel"])svg.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
