@@ -323,7 +323,7 @@
       const a=engine.analyze(state.data,{...analysisOptions(),permutations:p[0]==="social"});
       if(p[0]==="social"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSocial?.mount)throw Error("Social analytics module missing");
-        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs);
+        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,state.mode==="standard"?state.modelPrefs.clusterResult:null);
       }else if(p[0]==="spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSpatial?.mount)throw Error("Spatial analytics module missing");
         win.NXTAnalyticsSpatial.mount(host,a,state.data,win.NXTCampusData,state.spatialPrefs);
