@@ -1,0 +1,30 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const engine=require('../js/analytics-v2.js');
+const models=require('../js/analytics-v2-models.js');
+const persons=Array.from({length:8},(_,i)=>({person_id:String(i),person_code:'TEST-'+i,building:i<4?'16':'21',discipline:i<4?'X':'Y',discipline_key:i<4?'X':'Y',status_group:i%2?'A':'B',presence_day_count:3}));
+const pairs=persons.flatMap((p,i)=>persons.slice(i+1).map(q=>({person_a_id:p.person_id,person_b_id:q.person_id,tie_or:true,tie_and:Number(q.person_id)%2===0,pure_sv:Number(q.person_id)%3===0,frequency_mean:3,frequency_max:3,distance_m:100,log_distance_m:Math.log1p(100),same_building:p.building===q.building,same_discipline:p.discipline===q.discipline,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null})));
+const data={persons,pairs,places:[]};
+async function run(){
+ const source=models.input(data,engine),hash=await models.fingerprint(source,webcrypto);
+ assert.equal(source.distance_basis,'imported_office_matrix');
+ assert.equal(source.path_overlap_per_100m,null);
+ assert.equal(models.supportContext(source,'main').edges,28);
+ assert.ok(models.supportContext(source,'and').edges<28);
+ assert.ok(models.supportContext(source,'no-sv').edges<28);
+ assert.equal(models.completeIndices(source).length,8);
+ assert.match(hash,/^[0-9a-f]{64}$/);
+ assert.notEqual(hash,await models.fingerprint(models.input({...data,pairs:pairs.map((p,i)=>i===0?{...p,distance_m:101}:p)},engine),webcrypto));
+ const base={schema_version:'nxt-ap06-result-v1',method_version:'ap06-v1',input_sha256:hash,scope:'distance_only',seed:20261209,persons:8,source_persons:8,excluded_persons:0,distance_basis:source.distance_basis,presence_policy:'included',presence_correlation:null,review_required:true,packages:{R:'synthetic',ergm:'synthetic',sna:'synthetic',network:'synthetic',igraph:'synthetic',coda:'synthetic'},runs:['main','and','no-sv'].map(variant=>({variant,status:'blocked',edges:models.supportContext(source,variant).edges,possible_pairs:28,ergm:null,mrqap:null,gof:null,conditional_effects:null,diagnostics:{code:'insufficient_support',min_ess:null,warnings:0,aic:null,bic:null,h02_support:false}}))};
+ assert.equal(models.validateResult(base,hash,source),base);
+ assert.throws(()=>models.validateResult({...base,input_sha256:'0'.repeat(64)},hash,source));
+ assert.throws(()=>models.validateResult({...base,scope:'full'},hash,source));
+ assert.throws(()=>models.validateResult({...base,persons:7,excluded_persons:1},hash,source));
+ assert.throws(()=>models.validateResult({...base,packages:{}},hash,source));
+ assert.throws(()=>models.validateResult({...base,raw_rows:[{person:'TEST-1'}]},hash,source));
+ assert.throws(()=>models.validateResult({...base,runs:base.runs.map((r,i)=>i===0?{...r,edges:27}:r)},hash,source));
+ assert.throws(()=>models.validateResult({...base,runs:base.runs.map((r,i)=>i===0?{...r,status:'estimated',diagnostics:{...r.diagnostics,code:'review_required',h02_support:true}}:r)},hash,source));
+ console.log('AP06 JS checks passed: fixed variants, fingerprint, complete-case counts, mismatch and raw data rejection, full routing gate.');
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
