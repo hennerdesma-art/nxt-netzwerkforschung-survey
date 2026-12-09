@@ -160,5 +160,6 @@ if (identical(args, "--self-test")) {
   if (file.exists(args[2])) stop("Output already exists; choose a new protected destination")
   data <- fromJSON(args[1], simplifyVector = FALSE)
   result <- cluster_result(data)
+  result$input_sha256 <- digest::digest(args[1], file = TRUE, algo = "sha256", serialize = FALSE)
   write_json(result, args[2], auto_unbox = TRUE, na = "null", digits = 12, pretty = TRUE)
 }
