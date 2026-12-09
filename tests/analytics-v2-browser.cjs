@@ -170,6 +170,10 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('[data-spatial-control="matrixSort"]').selectOption('building');
     assert.equal(await p.locator('[data-spatial-matrix] td.known').count(),56);
     await p.locator('[data-mode="explore"]').click();
+    // Prior exploratory cohort is intentionally retained when leaving Standard mode.
+    await p.getByRole('heading',{name:'Keine ausreichend große Auswertungsgruppe'}).waitFor();
+    await p.locator('[data-action="reset"]').first().click();
+    await p.waitForFunction(()=>document.querySelectorAll('[data-spatial-matrix] td.known').length===56);
     await p.locator('#v2-distanceMin').fill('100');
     await p.locator('#v2-distanceMin').press('Tab');
     await p.waitForFunction(()=>document.querySelectorAll('[data-spatial-matrix] td.excluded').length===24);
