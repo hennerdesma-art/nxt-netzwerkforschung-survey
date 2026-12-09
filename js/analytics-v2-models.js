@@ -9,6 +9,20 @@ function createModelWorkspace(){
  const modelNames={main:"Standard · Oder-Regel",and:"Robustheit · Und-Regel","no-sv":"Robustheit · ohne reine SV-Kontakte"};
  const termNames={edges:"Kanten / Grundneigung",gwdegree:"Degree-Verteilung (GW)",gwesp:"Gemeinsame Nachbarn (GWESP)",distance:"log(1 + Distanz in m)",same_building:"Gleiches Gebäude",different_discipline:"Verschiedenes Fach",same_status:"Gleicher Status",presence:"Gemeinsame Präsenztage",overlap:"Wegeüberschneidung je 100 m",building_x_discipline:"Gebäude × verschiedenes Fach",overlap_x_discipline:"Wege × verschiedenes Fach"};
  const metrics={density:"Dichte",degree_0:"Isolierte · Anteil",degree_mean:"Degree · Mittelwert",degree_sd:"Degree · Streuung",transitivity:"Transitivität",mean_path:"Mittlere erreichbare Pfadlänge",unreachable:"Nicht erreichbare Paare · Anteil"};
+ // Category codes preserve equality, never labels or internal discipline UUIDs.
+ // Codes are deterministic within a data snapshot, not longitudinal category IDs.
+ function codeMap(values,prefix){
+   const keys=[...new Set(values.filter(v=>typeof v==="string"&&v.trim()))].sort();
+   return new Map(keys.map((v,i)=>[v,prefix+String(i+1).padStart(2,"0")]));
+ }
+ function codedAttributes(attributes){
+   const d=codeMap(attributes.map(a=>a.discipline_key),"F"),s=codeMap(attributes.map(a=>a.status_group),"S"),b=codeMap(attributes.map(a=>a.building),"B");
+   return attributes.map(a=>({person_code:a.person_code,discipline_key:d.get(a.discipline_key)??null,status_group:s.get(a.status_group)??null,building:b.get(a.building)??null,presence_day_count:Number.isInteger(a.presence_day_count)&&a.presence_day_count>=0&&a.presence_day_count<=5?a.presence_day_count:null}));
+ }
+ function clusterInput(data,engine){
+   const base=engine.buildMatrices(data,{rule:"or",weight:"mean"});
+   return {version:base.version,settings:base.settings,person_codes:base.person_codes,attributes:codedAttributes(base.attributes).map(a=>({person_code:a.person_code,building:a.building,discipline_key:a.discipline_key})),adjacency:base.adjacency,frequency:base.frequency};
+ }
  function input(data,engine){
    const base=engine.buildMatrices(data,{rule:"or",weight:"mean"});
    const and=engine.buildMatrices(data,{rule:"and",weight:"mean"});
@@ -19,7 +33,7 @@ function createModelWorkspace(){
    const ready=globalThis.NXTAnalyticsSocio?.overlapReadiness(data);
    const full=!!ready?.ready&&data.pairs.every(p=>finite(p.walking_distance_m)&&p.walking_distance_m>=0&&p.path_overlap_model_version===ready.modelVersion);
    const dist=full?base.person_codes.map(a=>base.person_codes.map(b=>a===b?0:byPair.get(pairKey(byCode.get(a),byCode.get(b))).walking_distance_m)):base.distance_m;
-   return {schema_version:"nxt-ap06-input-v1",method_version:VERSION,seed:SEED,source_version:base.version,distance_basis:full?"validated_walk":"imported_office_matrix",routing_version:full?ready.modelVersion:null,person_codes:base.person_codes,attributes:base.attributes,adjacency:{main:base.adjacency,and:and.adjacency,"no-sv":noSv.adjacency},distance_m:dist,same_building:base.same_building,same_discipline:base.same_discipline,common_presence_days:base.common_presence_days,path_overlap_per_100m:full?base.path_overlap_per_100m:null};
+   return {schema_version:"nxt-ap06-input-v1",method_version:VERSION,seed:SEED,source_version:base.version,distance_basis:full?"validated_walk":"imported_office_matrix",routing_version:full?ready.modelVersion:null,person_codes:base.person_codes,attributes:codedAttributes(base.attributes),adjacency:{main:base.adjacency,and:and.adjacency,"no-sv":noSv.adjacency},distance_m:dist,same_building:base.same_building,same_discipline:base.same_discipline,common_presence_days:base.common_presence_days,path_overlap_per_100m:full?base.path_overlap_per_100m:null};
  }
  async function fingerprint(source,crypto=globalThis.crypto){
    if(!crypto?.subtle)throw Error("Sicherer Browser-Kontext erforderlich");
@@ -89,7 +103,7 @@ function createModelWorkspace(){
  const row=(l,v)=>`<div class="v2-metric-row"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`;
  const table=(title,heads,rows)=>`<div class="v2-table-wrap" role="region" tabindex="0" aria-label="${esc(title)}"><table class="v2-table socio-table"><thead><tr>${heads.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${esc(r[0])}</th>${r.slice(1).map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
  function mount(host,data,engine,prefs={},mode="standard"){
-   const source=input(data,engine),base=engine.buildMatrices(data,{rule:"or",weight:"mean"}),n=source.person_codes.length;
+   const source=input(data,engine),base=clusterInput(data,engine),n=source.person_codes.length;
    const full=source.distance_basis==="validated_walk",p=n*(n-1)/2;
    const local=Object.assign(prefs,{tab:"readiness",variant:"main",result:null,hash:null,clusterResult:null,clusterHash:null,...prefs});
    let hash=null,clusterHash=null;
@@ -146,7 +160,7 @@ function createModelWorkspace(){
    fingerprint(base).then(v=>{if(!scope.isConnected)return;clusterHash=v;if(local.clusterHash!==v){local.clusterResult=null;local.clusterHash=v;local.clusterFeedback="";}render();}).catch(()=>{});
    fingerprint(source).then(v=>{if(!scope.isConnected)return;hash=v;if(local.hash!==v){local.result=null;local.hash=v;local.feedback="";}render();}).catch(()=>{if(scope.isConnected){local.feedback="Datenfingerabdruck nicht verfügbar; Import gesperrt.";render();}});
  }
- return Object.freeze({VERSION,input,fingerprint,validateResult,validateCluster,completeIndices,supportContext,mount});
+ return Object.freeze({VERSION,input,clusterInput,codedAttributes,codeMap,fingerprint,validateResult,validateCluster,completeIndices,supportContext,mount});
 }
 const api=createModelWorkspace();if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTAnalyticsModels=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
