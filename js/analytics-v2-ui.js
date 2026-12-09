@@ -3,7 +3,7 @@
   "use strict";
   const root=doc.getElementById("analytics-root");
   const config=win.NXT_CONFIG||{},engine=win.NXTAnalyticsV2;
-  const state={db:null,userId:null,data:null,generation:0,loading:false,checking:false,signingIn:false,signingOut:false,mode:"standard",filters:{},preset:"and",filterOpen:false,loadedAt:null,socialPrefs:{},spatialPrefs:{}};
+  const state={db:null,userId:null,data:null,generation:0,loading:false,checking:false,signingIn:false,signingOut:false,mode:"standard",filters:{},preset:"and",filterOpen:false,loadedAt:null,socialPrefs:{},spatialPrefs:{},socioPrefs:{}};
   const pages=[
     ["overview","01","Executive Overview","Zentrale Forschungskennzahlen auf einen Blick.","layout"],
     ["social","02","Social Network","Austauschbeziehungen, Netzwerkstruktur und Homophilie.","network"],
@@ -132,7 +132,7 @@
     <a class="v2-auth-back" href="../index.html">${icon("back")} Zurück zu Netzwerkforschung V1</a></section></main>`;
   }
   function clearProtected(kind,message){
-    state.generation++;state.loading=false;state.checking=false;state.data=null;state.userId=null;state.filters={};state.mode="standard";state.preset="and";state.filterOpen=false;state.loadedAt=null;state.socialPrefs={};state.spatialPrefs={};
+    state.generation++;state.loading=false;state.checking=false;state.data=null;state.userId=null;state.filters={};state.mode="standard";state.preset="and";state.filterOpen=false;state.loadedAt=null;state.socialPrefs={};state.spatialPrefs={};state.socioPrefs={};
     renderAuth(kind,message);
   }
   async function checkMember(){
@@ -154,7 +154,7 @@
       const access=await checkMember();
       if(generation!==state.generation)return;
       if(access.kind!=="ok"){clearProtected(access.kind,access.message);return;}
-      if(state.userId&&state.userId!==access.userId){state.filters={};state.mode="standard";state.preset="and";state.filterOpen=false;state.socialPrefs={};state.spatialPrefs={};}
+      if(state.userId&&state.userId!==access.userId){state.filters={};state.mode="standard";state.preset="and";state.filterOpen=false;state.socialPrefs={};state.spatialPrefs={};state.socioPrefs={};}
       state.userId=access.userId;
       const data=await engine.load(state.db);
       if(generation!==state.generation)return;
@@ -213,13 +213,13 @@
   function renderShell(){
     if(!state.data)return;
     const page=currentPage();
-    root.innerHTML=`<a class="v2-skip" href="#v2-main-content" data-action="skip">Zum Inhalt springen</a><div class="v2-shell"><aside class="v2-sidebar"><a class="sidebar-logo" href="#overview" aria-label="NXT Executive Overview"><img src="../assets/nxt-logo.png" alt="NXT Hochschule Reutlingen"></a><div class="v2-workspace"><span class="eyebrow">Research Workspace</span><strong>Network Analytics</strong><small>Version 2 · Research Lab</small></div><nav class="v2-nav" aria-label="Analysebereiche">${pages.map(p=>`<a href="#${p[0]}" data-route="${p[0]}" ${p[0]===page[0]?'aria-current="page"':""}>${icon(p[4])}<span>${p[2]}</span><span class="v2-nav-number">${p[1]}</span></a>`).join("")}</nav><div class="v2-side-end"><a class="v2-back" href="../index.html">${icon("back")} Netzwerkforschung V1</a><div class="v2-side-note">Hochschule Reutlingen · NXT<br>Interne, pseudonymisierte Forschungsdaten.<br>Nur für das freigeschaltete Team.</div></div></aside><div class="v2-main"><header class="v2-topbar"><div><div class="v2-topbar-title">NXT <span>/ Network Analytics</span></div><div class="v2-topbar-sub">Sozial-räumliche Netzwerkforschung</div></div><div class="v2-top-actions"><span class="v2-connected">Team-Zugang</span><button type="button" class="btn btn-light btn-sm" data-action="refresh" aria-label="Analysedaten aktualisieren">${icon("refresh")}<span class="v2-top-label">Aktualisieren</span></button><button type="button" class="btn btn-light btn-sm" data-action="logout" aria-label="Abmelden">${icon("logout")}<span class="v2-top-label">Abmelden</span></button></div></header><main id="v2-main-content" class="v2-content" tabindex="-1"><div id="v2-page-head"></div><section id="v2-controls" aria-label="Globale Analysefilter"></section><div id="v2-context"></div><section id="v2-results" aria-live="polite" aria-label="Analyseergebnisse"></section><footer class="v2-footer">Interne Forschungsumgebung · AP 04 · Methodenstand ${esc(engine.VERSION)} · Social ${esc(win.NXTAnalyticsSocial?.VERSION||"ausstehend")} · Spatial ${esc(win.NXTAnalyticsSpatial?.VERSION||"ausstehend")} · Keine Veröffentlichung personenbezogener Einzelergebnisse.</footer></main></div></div>`;
+    root.innerHTML=`<a class="v2-skip" href="#v2-main-content" data-action="skip">Zum Inhalt springen</a><div class="v2-shell"><aside class="v2-sidebar"><a class="sidebar-logo" href="#overview" aria-label="NXT Executive Overview"><img src="../assets/nxt-logo.png" alt="NXT Hochschule Reutlingen"></a><div class="v2-workspace"><span class="eyebrow">Research Workspace</span><strong>Network Analytics</strong><small>Version 2 · Research Lab</small></div><nav class="v2-nav" aria-label="Analysebereiche">${pages.map(p=>`<a href="#${p[0]}" data-route="${p[0]}" ${p[0]===page[0]?'aria-current="page"':""}>${icon(p[4])}<span>${p[2]}</span><span class="v2-nav-number">${p[1]}</span></a>`).join("")}</nav><div class="v2-side-end"><a class="v2-back" href="../index.html">${icon("back")} Netzwerkforschung V1</a><div class="v2-side-note">Hochschule Reutlingen · NXT<br>Interne, pseudonymisierte Forschungsdaten.<br>Nur für das freigeschaltete Team.</div></div></aside><div class="v2-main"><header class="v2-topbar"><div><div class="v2-topbar-title">NXT <span>/ Network Analytics</span></div><div class="v2-topbar-sub">Sozial-räumliche Netzwerkforschung</div></div><div class="v2-top-actions"><span class="v2-connected">Team-Zugang</span><button type="button" class="btn btn-light btn-sm" data-action="refresh" aria-label="Analysedaten aktualisieren">${icon("refresh")}<span class="v2-top-label">Aktualisieren</span></button><button type="button" class="btn btn-light btn-sm" data-action="logout" aria-label="Abmelden">${icon("logout")}<span class="v2-top-label">Abmelden</span></button></div></header><main id="v2-main-content" class="v2-content" tabindex="-1"><div id="v2-page-head"></div><section id="v2-controls" aria-label="Globale Analysefilter"></section><div id="v2-context"></div><section id="v2-results" aria-live="polite" aria-label="Analyseergebnisse"></section><footer class="v2-footer">Interne Forschungsumgebung · AP 05 · Methodenstand ${esc(engine.VERSION)} · Social ${esc(win.NXTAnalyticsSocial?.VERSION||"ausstehend")} · Spatial ${esc(win.NXTAnalyticsSpatial?.VERSION||"ausstehend")} · Socio-Spatial ${esc(win.NXTAnalyticsSocio?.VERSION||"ausstehend")} · Keine Veröffentlichung personenbezogener Einzelergebnisse.</footer></main></div></div>`;
     renderPageHead();renderControls();renderResults();
   }
   function renderPageHead(){
     const p=currentPage(),host=doc.getElementById("v2-page-head");
     if(!host)return;
-    host.innerHTML=`<div class="v2-intro"><div><div class="eyebrow">NXT | Analyse ${p[1]}</div><h1 id="v2-heading">${p[2]}</h1><p>${p[3]}</p></div><span class="v2-version">V2 · ${["overview","social","spatial"].includes(p[0])?"Live-Analyse":"Aufbau"}</span></div>`;
+    host.innerHTML=`<div class="v2-intro"><div><div class="eyebrow">NXT | Analyse ${p[1]}</div><h1 id="v2-heading">${p[2]}</h1><p>${p[3]}</p></div><span class="v2-version">V2 · ${["overview","social","spatial","socio-spatial","hypotheses"].includes(p[0])?"Live-Analyse":"Aufbau"}</span></div>`;
     root.querySelectorAll("[data-route]").forEach(el=>{if(el.dataset.route===p[0])el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
   }
   function fieldHtml(f){
@@ -327,7 +327,10 @@
       }else if(p[0]==="spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSpatial?.mount)throw Error("Spatial analytics module missing");
         win.NXTAnalyticsSpatial.mount(host,a,state.data,win.NXTCampusData,state.spatialPrefs);
-      }else if(!["overview","social","spatial"].includes(p[0])){
+      }else if(["socio-spatial","hypotheses"].includes(p[0])&&cohortAllowed(a)){
+        if(!win.NXTAnalyticsSocio?.mount)throw Error("Socio-spatial analytics module missing");
+        win.NXTAnalyticsSocio.mount(host,a,state.data,p[0],state.socioPrefs);
+      }else if(!["overview","social","spatial","socio-spatial","hypotheses"].includes(p[0])){
         host.innerHTML=`<section class="panel v2-panel"><div class="eyebrow">${p[1]} | In Vorbereitung</div><h2>${esc(p[2])}</h2><p class="v2-panel-desc">Navigation und globale Filter sind eingerichtet. Die fachliche Detailansicht folgt im zugehörigen Arbeitspaket; es werden keine vorgetäuschten Ergebnisse angezeigt.</p>${cohortAllowed(a)?`<p class="v2-note">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare. Die Auswahl bleibt beim Wechsel der Analysebereiche erhalten.</p>`:suppressNote()}<div class="v2-plans">${plan[p[0]].map(([label,desc])=>`<article class="v2-plan"><h3>${esc(label)}</h3><p>${esc(desc)}</p></article>`).join("")}</div><p class="v2-footer"><a class="text-link" href="#overview">Zur funktionsfähigen Executive Overview</a></p></section>`;
       }else if(!cohortAllowed(a)){
         host.innerHTML='<section class="panel v2-panel v2-status"><h2>Keine ausreichend große Auswertungsgruppe</h2><p>Für die gewählte Kombination sind keine oder zu wenige Personen beziehungsweise zulässige Paare vorhanden. Kleine Gruppen und kleine verbleibende Restgruppen werden gemäß D02 nicht separat ausgewiesen.</p><button class="btn btn-light" type="button" data-action="reset">Filter zurücksetzen</button></section>';
