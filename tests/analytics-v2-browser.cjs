@@ -25,7 +25,7 @@ function mockSupabase(){
     const a=persons[i],b=persons[j],same=a.building===b.building,within=same&&j===i+1,cross=!same&&j===i+4,tie=within||cross,f=tie?(within&&i%2===0?4:2):null,dist=same?10:500;
     pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:same,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
   }
-  const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
+  const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_routing_models:[{version:'synthetic-draft',status:'draft',source_ref:'Synthetic gateway model',source_date:'2026-01-01',limitations:['No scientific activation'],graph:{unit:'m',complete:false,atomic_segments:false,nodes:[{id:'E16',label:'Test entrance A',kind:'entrance',building:'16'},{id:'B16',label:'Test bridge A',kind:'bridge_end',building:'16'},{id:'B17',label:'Test bridge B',kind:'bridge_end',building:'17'},{id:'E17',label:'Test entrance B',kind:'entrance',building:'17'}],edges:[{id:'access-a',a:'E16',b:'B16',length_m:10,kind:'access',atomic:false},{id:'bridge',a:'B16',b:'B17',length_m:20,kind:'bridge',atomic:false},{id:'access-b',a:'B17',b:'E17',length_m:30,kind:'access',atomic:false}]}}],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
   const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
   window.__testRequests=[];
   window.supabase={createClient(){
@@ -152,7 +152,44 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'[data-kpi="K2"]','6');
     await p.locator('[data-mode="standard"]').click();
     await text(p,'[data-kpi="K2"]','10');
-    for(const [route,title] of [['spatial','Spatial Network'],['socio-spatial','Socio-Spatial Analytics'],['hypotheses','Hypothesis Analysis'],['models','Statistical Models'],['quality','Data Quality & Export']]){
+    await p.locator('.v2-nav [data-route="spatial"]').click();
+    await text(p,'#v2-heading','Spatial Network');
+    await p.locator('[data-spatial-map]').waitFor();
+    assert.equal(await p.locator('[data-spatial-building]').count(),5);
+    const beforeZoom=await p.locator('[data-spatial-map]').getAttribute('viewBox');
+    await p.locator('[data-spatial-action="zoom-in"]').click();
+    assert.notEqual(await p.locator('[data-spatial-map]').getAttribute('viewBox'),beforeZoom);
+    await p.locator('[data-spatial-action="reset-map"]').click();
+    assert.equal(await p.locator('[data-spatial-map]').getAttribute('viewBox'),beforeZoom);
+    await p.locator('[data-spatial-building="16"]').click();
+    await p.getByRole('heading',{name:'Gebäudedetails · 16'}).waitFor();
+    await p.locator('[data-spatial-tab="distance"]').click();
+    await p.locator('[data-spatial-matrix]').waitFor();
+    assert.equal(await p.locator('[data-spatial-matrix] td.known').count(),56);
+    assert.equal(await p.locator('[data-spatial-matrix] td.diagonal').count(),8);
+    await p.locator('[data-spatial-control="matrixSort"]').selectOption('building');
+    assert.equal(await p.locator('[data-spatial-matrix] td.known').count(),56);
+    await p.locator('[data-mode="explore"]').click();
+    await p.locator('#v2-distanceMin').fill('100');
+    await p.locator('#v2-distanceMin').press('Tab');
+    await p.waitForFunction(()=>document.querySelectorAll('[data-spatial-matrix] td.excluded').length===24);
+    assert.equal(await p.locator('[data-spatial-matrix] td.known').count(),32);
+    await p.locator('[data-action="reset"]').first().click();
+    await p.waitForFunction(()=>document.querySelectorAll('[data-spatial-matrix] td.known').length===56);
+    await p.locator('[data-mode="standard"]').click();
+    await p.locator('[data-spatial-tab="places"]').click();
+    await p.locator('[data-spatial-control="placeQuestion"]').selectOption('C8');
+    assert.match(await p.locator('[data-spatial-content]').innerText(),/Büro/);
+    await p.locator('[data-spatial-tab="presence"]').click();
+    await p.getByRole('heading',{name:'R8 · Gemeinsame Präsenztage'}).waitFor();
+    assert.match(await p.locator('[data-spatial-content]').innerText(),/Montag/);
+    await p.locator('[data-spatial-tab="routing"]').click();
+    await p.locator('[data-spatial-route-result]').waitFor();
+    assert.match(await p.locator('[data-spatial-route-result]').innerText(),/60,00 m/);
+    assert.match(await p.locator('[data-spatial-content]').innerText(),/Nicht aktiviert/);
+    await p.locator('[data-spatial-control="routeTo"]').selectOption('B17');
+    assert.match(await p.locator('[data-spatial-route-result]').innerText(),/30,00 m/);
+    for(const [route,title] of [['socio-spatial','Socio-Spatial Analytics'],['hypotheses','Hypothesis Analysis'],['models','Statistical Models'],['quality','Data Quality & Export']]){
       await p.locator('.v2-nav [data-route="'+route+'"]').click();await text(p,'#v2-heading',title);
       assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/i);
     }
@@ -163,6 +200,11 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile adjacency matrix must stay inside its scrolling region');
     await p.locator('[data-social-tab="graph"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile network graph must not overflow');
+    await p.locator('.v2-nav [data-route="spatial"]').click();
+    await p.locator('[data-spatial-tab="distance"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile spatial matrix stays in scrolling region');
+    await p.locator('[data-spatial-tab="campus"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile campus map must not overflow');
     await p.locator('.v2-nav [data-route="overview"]').click();
     await ready(p);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile page must not overflow horizontally');
@@ -192,6 +234,6 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
     assert.equal(await d.locator('[data-kpi]').count(),0);
     await denied.close();
-    console.log('AP02 browser tests passed: login, membership, real UI KPIs, filters/denominators, small cohorts, all routes, mobile, V1 link, shared session and cross-tab logout.');
+    console.log('AP04 browser tests passed: AP01–AP03 regression, login, membership, global filters, campus, distance states, places, presence, draft routing, mobile, V1 link, shared session and cross-tab logout.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(err=>{console.error(err);process.exitCode=1;});
