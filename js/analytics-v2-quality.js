@@ -44,7 +44,9 @@ function createQualityWorkspace(){
    const classesOK=!!quartiles&&quartiles.every(finite)&&quartiles[0]>=0&&quartiles[0]<=quartiles[1]&&quartiles[1]<=quartiles[2];
    const classMismatch=classesOK?ds.filter(p=>finite(p.distance_m)&&p.distance_class!==(p.distance_m<=quartiles[0]?1:p.distance_m<=quartiles[1]?2:p.distance_m<=quartiles[2]?3:4)).length:0;
    const checks=[];
-   function add(id,label,group,rows,valid){const invalid=rows.filter(p=>!valid(p)).length;checks.push({id,label,group,total:rows.length,known:rows.length-invalid,missing:invalid});}
+   const personSupport=(rows,group)=>new Set(rows.flatMap(r=>group==="pairs"||group==="edges"?[r.person_a_id,r.person_b_id]:[r.person_id])).size;
+   function add(id,label,group,rows,valid){const yes=rows.filter(valid),no=rows.filter(p=>!valid(p));const reportable=safe(no.length,rows.length)&&(!yes.length||personSupport(yes,group)>=MIN)&&(!no.length||personSupport(no,group)>=MIN);
+     checks.push({id,label,group,total:rows.length,known:yes.length,missing:no.length,reportable});}
    add("discipline","Fachzuordnung", "people",ps,p=>known(p.discipline_key));
    add("status","Statusgruppe","people",ps,p=>known(p.status_group));
    add("age","Kodierte Altersgruppe","people",ps,p=>[1,2,3,4,5].includes(p.age_group));
@@ -63,13 +65,16 @@ function createQualityWorkspace(){
    add("b5","Medium B5","edges",edges,p=>["P","D","B"].includes(p.exchange_medium));
    add("b6","B6 eindeutig","edges",edges,p=>["yes","no"].includes(p.known_before_nxt));
    add("place","Eindeutige Ortszuordnung","places",loc,p=>!!p.place_key&&!p.label_unresolved);
-   const conflicts=edges.filter(p=>p.known_before_nxt==="conflict").length;
+   const conflicting=edges.filter(p=>p.known_before_nxt==="conflict"),conflicts=conflicting.length;
+   const conflictVisible=safe(conflicts,edges.length)&&(!conflicts||personSupport(conflicting,"edges")>=MIN)&&(conflicts===edges.length||personSupport(edges.filter(p=>p.known_before_nxt!=="conflict"),"edges")>=MIN);
    const routeReady=!!globalThis.NXTAnalyticsSocio?.overlapReadiness(data)?.ready;
    const hard=[{label:"Vollständige ungerichtete Paarpopulation",ok:structural&&ds.length===expected&&n>=MIN},
     {label:"Eindeutige stabile P-IDs",ok:validCode},{label:"Konsistente Paarattribute",ok:badPair===0},
     {label:"Gültige Personen-Codierungen",ok:badPeople===0},{label:"Ortsdaten mit gültiger Personenreferenz",ok:badPlaces===0},
     {label:"Distanzklassen konsistent",ok:classesOK&&classMismatch===0}];
-   return {n,expected,actual:ds.length,edges:edges.length,checks,hard,ok:hard.every(x=>x.ok),conflicts,routeReady,missingRouteTargets:loc.filter(p=>["C2","C5","C6","C7"].includes(p.source_question)&&(!p.place_key||p.label_unresolved)).length,routeTargets:loc.filter(p=>["C2","C5","C6","C7"].includes(p.source_question)).length};
+   const targets=loc.filter(p=>["C2","C5","C6","C7"].includes(p.source_question)),unresolved=targets.filter(p=>!p.place_key||p.label_unresolved);
+   const targetVisible=safe(unresolved.length,targets.length)&&(!unresolved.length||personSupport(unresolved,"places")>=MIN)&&(unresolved.length===targets.length||personSupport(targets.filter(p=>p.place_key&&!p.label_unresolved),"places")>=MIN);
+   return {n,expected,actual:ds.length,edges:edges.length,checks,hard,ok:hard.every(x=>x.ok),conflicts:conflictVisible?conflicts:null,routeReady,missingRouteTargets:targetVisible?unresolved.length:null,routeTargets:targets.length};
  }
  function exportContext(data,engine,models){
    const report=inspect(data,engine);
@@ -114,7 +119,7 @@ function createQualityWorkspace(){
  function csv(rows){return "\uFEFF"+rows.map(r=>r.map(cell).join(",")).join("\r\n")+"\r\n";}
  function objectsCsv(rows){if(!rows.length)throw Error("Empty export");const heads=Object.keys(rows[0]);return csv([heads,...rows.map(r=>heads.map(k=>r[k]))]);}
  function qualityCsv(report){
-   return objectsCsv(report.checks.map(r=>({check:r.id,unit:r.group,total:r.total>=MIN?r.total:null,known:show(r.known,r.total),missing:show(r.missing,r.total),reporting: safe(r.missing,r.total)?"reported":"suppressed"})));
+   return objectsCsv(report.checks.map(r=>({check:r.id,unit:r.group,total:r.total>=MIN?r.total:null,known:r.reportable?r.known:null,missing:r.reportable?r.missing:null,reporting:r.reportable?"reported":"suppressed"})));
  }
  const exportDefs=[
   ["models","ERGM & MRQAP","JSON","Drei vorab definierte Netzvarianten und modellrelevante Kovariaten. Exakter Input für ap06-models.R."],
@@ -156,8 +161,8 @@ function createQualityWorkspace(){
      scope.querySelectorAll("[data-quality-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qualityTab===tab)));
      if(tab==="quality"){
        content.innerHTML=panel("Strukturelle Datenvalidierung","Nicht bestandene Konsistenzprüfungen sperren den Forschungsdatenexport; fachlich fehlende Angaben bleiben unbekannt.",`<div class="v2-metric-list">${report.hard.map(r=>row(r.label,r.ok?"Bestanden":"Prüfung erforderlich")).join("")}</div>${note(report.ok?"Strukturelle Prüfungen bestanden. Dies ist keine Freigabe zur Veröffentlichung.":"Export gesperrt: strukturelle Fehler zuerst beheben.",!report.ok)}`)+
-         panel("Abdeckung der Forschungsmerkmale","Kleine Zellen und kleine Restgruppen werden gemäß vorläufiger Mindestgröße 3 nicht separat ausgewiesen.",table("Datenabdeckung",["Merkmal","Einheit","Gesamt","Bekannt","Unbekannt"],report.checks.map(r=>[r.label,labels[r.group],r.total>=MIN?num(r.total):"–",num(show(r.known,r.total)),num(show(r.missing,r.total))]))+note("B6: "+num(show(report.conflicts,report.edges))+" widersprüchliche Angaben werden als conflict erhalten, nicht als Ja oder Nein umkodiert."))+
-         panel("Offene methodische Punkte","Datengrundlage für R3 und H01.",`<div class="v2-metric-list">${row("Validierte Wegeüberschneidungen",report.routeReady?"Vorhanden · Modellprüfung nötig":"Ausstehend")}${row("Ungeklärte Routenzielnennungen",num(show(report.missingRouteTargets,report.routeTargets)))}</div>${note("Die Distanzmatrix bleibt unverändert. Qualitätsprüfungen werden separat angezeigt, nicht als zusätzliche Markierungen in die Matrix geschrieben.")}`);
+         panel("Abdeckung der Forschungsmerkmale","Kleine Zellen und kleine Restgruppen werden gemäß vorläufiger Mindestgröße 3 nicht separat ausgewiesen.",table("Datenabdeckung",["Merkmal","Einheit","Gesamt","Bekannt","Unbekannt"],report.checks.map(r=>[r.label,labels[r.group],r.total>=MIN?num(r.total):"–",num(r.reportable?r.known:null),num(r.reportable?r.missing:null)]))+note("B6: "+num(report.conflicts)+" widersprüchliche Angaben werden als conflict erhalten, nicht als Ja oder Nein umkodiert."))+
+         panel("Offene methodische Punkte","Datengrundlage für R3 und H01.",`<div class="v2-metric-list">${row("Validierte Wegeüberschneidungen",report.routeReady?"Vorhanden · Modellprüfung nötig":"Ausstehend")}${row("Ungeklärte Routenzielnennungen",num(report.missingRouteTargets))}</div>${note("Die Distanzmatrix bleibt unverändert. Qualitätsprüfungen werden separat angezeigt, nicht als zusätzliche Markierungen in die Matrix geschrieben.")}`);
      }else if(tab==="privacy"){
        content.innerHTML=panel("Datenschutz · interne Forschungsumgebung","Pseudonymisierte Daten sind keine anonymen Daten.",`<div class="v2-metric-list">${row("Anmeldung","Aktive Teammitgliedschaft erforderlich")}${row("Exportfreigabe","Aktives Administratorkonto, erneut geprüft")}${row("Personenbezug","Stabile P-ID statt Name")}${row("Altersgruppen","1–5 statt konkreter Altersangaben")}${row("Fach, Status, Gebäude","Kodierte Kategorien im Export")}${row("Raumnummern / freie Texte","Nicht exportiert")}${row("Mindestgruppengröße","3 · vorläufig (nur aggregierte Anzeige)")}${row("R-Ergebnisse","Nur im Sitzungsspeicher")}</div>${note("Einzelne Pseudonyme, Distanzen, Präsenz und Netzwerkstruktur können in Kombination re-identifizierend wirken. Keine öffentliche Freigabe oder Anonymitätsgarantie. Kleinere Gruppen können aus mehreren Filtern rekonstruierbar sein; eine Veröffentlichung braucht eine eigene Prüfung.",true)}`)+
          panel("Verantwortung nach dem Download","Exportdateien sind außerhalb der Website nicht mehr durch Supabase oder die Anmeldung geschützt.",note("Nur in der freigegebenen Forschungsumgebung speichern und verarbeiten. Keine Übertragung an öffentliche Dienste, GitHub oder nicht freigegebene Empfänger. Lösch- und Aufbewahrungsvorgaben des Forschungsprojekts gelten auch für lokale Kopien. Die Website kann heruntergeladene Kopien nicht nachträglich löschen.",true));
