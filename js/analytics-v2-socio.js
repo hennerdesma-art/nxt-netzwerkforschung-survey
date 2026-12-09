@@ -83,9 +83,10 @@ function createSocioSpatialAnalytics(){
     if(!consistent)return {ready:false,reason:"class_mismatch"};
     // Only an explicitly reviewed complete graph can unlock display. AP04
     // scientific activation must populate the official AP01 fields separately.
-    const model=(data.routing?.models||[]).find(m=>m.status==="validated"&&typeof m.review_note==="string"&&m.review_note.trim()&&m.graph?.complete===true&&m.graph?.atomic_segments===true&&m.graph?.edges?.length>0&&m.graph.edges.every(e=>e.atomic===true));
+    const version=pairs[0]?.path_overlap_model_version;
+    if(typeof version!=="string"||!version||pairs.some(p=>p.path_overlap_model_version!==version))return {ready:false,reason:"version_pending"};
+    const model=(data.routing?.models||[]).find(m=>m.version===version&&m.status==="validated"&&typeof m.review_note==="string"&&m.review_note.trim()&&m.graph?.complete===true&&m.graph?.atomic_segments===true&&m.graph?.edges?.length>0&&m.graph.edges.every(e=>e.atomic===true));
     if(!model)return {ready:false,reason:"model_pending"};
-    if(pairs.some(p=>p.path_overlap_model_version!==model.version))return {ready:false,reason:"version_pending"};
     return {ready:true,q1,q2,modelVersion:model.version};
   }
   function k11(a){
