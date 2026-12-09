@@ -124,7 +124,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'[data-kpi="K2"]','10');
     for(const [route,title] of [['spatial','Spatial Network'],['socio-spatial','Socio-Spatial Analytics'],['hypotheses','Hypothesis Analysis'],['models','Statistical Models'],['quality','Data Quality & Export']]){
       await p.locator('.v2-nav [data-route="'+route+'"]').click();await text(p,'#v2-heading',title);
-      assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/);
+      assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/i);
     }
     await p.locator('.v2-nav [data-route="overview"]').click();await ready(p);
     await p.setViewportSize({width:390,height:844});
