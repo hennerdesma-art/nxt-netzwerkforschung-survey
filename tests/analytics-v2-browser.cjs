@@ -1,0 +1,160 @@
+/* AP02 browser integration: synthetic data and mocked auth, never real credentials. */
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const repo=path.resolve(__dirname,'..');
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
+const server=http.createServer((req,res)=>{
+  let file=path.resolve(repo,'.'+new URL(req.url,'http://localhost').pathname);
+  if(file!==repo&&!file.startsWith(repo+path.sep)){res.writeHead(403);return res.end();}
+  if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');
+  if(!fs.existsSync(file)){res.writeHead(404);return res.end();}
+  res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});
+  fs.createReadStream(file).pipe(res);
+});
+function mockSupabase(){
+  // Entirely synthetic, same-origin fake session for browser-only tests.
+  const key="nxt-test-session";
+  const user={id:"test-research-member",email:"test@example.invalid"};
+  const persons=Array.from({length:8},(_,i)=>({person_id:"synthetic-"+i,person_code:"TEST-"+i,status_group:"Professor:in",discipline:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",discipline_key:i<4?"Soziale Arbeit":"Produktion & Digitalisierung",age_group:i<2?1:3,building:i<4?"16":"21",room:"100",floor:"OG1",presence_days:["Mo","Di"],presence_day_count:2,remote_days:["Fr"],remote_day_count:1,interview_version:1,before_nxt:true}));
+  const pairs=[];
+  for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){
+    const a=persons[i],b=persons[j],same=a.building===b.building,within=same&&j===i+1,cross=!same&&j===i+4,tie=within||cross,f=tie?(within&&i%2===0?4:2):null,dist=same?10:500;
+    pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:f,frequency_max:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:same,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
+  }
+  const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
+  const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
+  window.__testRequests=[];
+  window.supabase={createClient(){
+    const listeners=new Set();
+    const emit=(event,session)=>listeners.forEach(fn=>fn(event,session));
+    window.addEventListener("storage",e=>{if(e.key===key)emit(e.newValue?"SIGNED_IN":"SIGNED_OUT",getSession());});
+    return {
+      auth:{
+        async getSession(){return {data:{session:getSession()},error:null};},
+        async getUser(){return {data:{user:getSession()?user:null},error:null};},
+        onAuthStateChange(fn){listeners.add(fn);queueMicrotask(()=>fn("INITIAL_SESSION",getSession()));return {data:{subscription:{unsubscribe:()=>listeners.delete(fn)}}};},
+        async signInWithPassword({email,password}){if(!email||!password)return {error:{message:"Invalid"}};localStorage.setItem(key,"active");emit("SIGNED_IN",getSession());return {data:{user,session:getSession()},error:null};},
+        async signOut(){localStorage.removeItem(key);emit("SIGNED_OUT",null);return {error:null};}
+      },
+      from(name){
+        window.__testRequests.push(name);
+        let rows=name==="survey_members"?(getSession()?[{user_id:user.id,display_name:"Test Team",role:"admin",active:localStorage.getItem(key)==="active"}]:[]):(tables[name]||[]);
+        const q={
+          select(){return q;},
+          eq(k,v){rows=rows.filter(r=>r[k]===v);return q;},
+          order(){return q;},
+          async maybeSingle(){return {data:rows[0]||null,error:null};},
+          async range(a,b){return {data:rows.slice(a,b+1),error:null};},
+          async limit(n){return {data:rows.slice(0,n),error:null};}
+        };return q;
+      },
+      channel(){const c={on(){return c;},subscribe(){return c;}};return c;},
+      async removeChannel(){}
+    };
+  }};
+}
+const mock='('+mockSupabase.toString()+')();';
+async function context(browser,mode){
+  const c=await browser.newContext({viewport:{width:1440,height:950}});
+  await c.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0',route=>route.fulfill({contentType:'application/javascript',body:mock}));
+  await c.route('https://cdn.sheetjs.com/**',route=>route.fulfill({contentType:'application/javascript',body:'window.XLSX={};'}));
+  if(mode)await c.addInitScript(m=>{try{if(!sessionStorage.getItem('mock-initialized')){localStorage.setItem('nxt-test-session',m);sessionStorage.setItem('mock-initialized','yes');}}catch(_){}},mode);
+  return c;
+}
+async function text(page,sel,expected){
+  await page.waitForFunction(([selector,value])=>document.querySelector(selector)?.textContent.trim()===value,[sel,expected],{timeout:10000});
+}
+async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeout:15000});}
+(async()=>{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port+'/';
+  const browser=await chromium.launch({headless:true});
+  try{
+    const c=await context(browser),p=await c.newPage(),errors=[];
+    p.on('pageerror',e=>errors.push(String(e)));
+    await p.goto(base+'analytics/');
+    await p.locator('#v2-login').waitFor();
+    assert.equal(await p.locator('[data-kpi]').count(),0,'Unauthenticated view contains no KPI');
+    assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'No research requests before authorization');
+    await p.locator('#v2-email').fill('test@example.invalid');
+    await p.locator('#v2-password').fill('test-only');
+    await p.locator('#v2-login button[type=submit]').click();
+    await ready(p);
+    await text(p,'[data-kpi="N"]','8');
+    await text(p,'[data-kpi="P"]','28');
+    await text(p,'[data-kpi="K2"]','10');
+    await text(p,'[data-kpi="K3"]','35,71 %');
+    await text(p,'[data-kpi="K4"]','60,00 %');
+    assert.equal(await p.locator('.v2-nav a').count(),7);
+    await p.locator('[data-mode="explore"]').click();
+    await p.locator('[data-multi="buildings"] summary').click();
+    await p.locator('[data-multi="buildings"] label').filter({hasText:'Gebäude 16'}).locator('input').check();
+    await text(p,'[data-kpi="N"]','4');
+    await text(p,'[data-kpi="P"]','6');
+    await text(p,'[data-kpi="K2"]','3');
+    await text(p,'[data-kpi="K3"]','50,00 %');
+    await p.locator('.v2-nav [data-route="social"]').click();
+    await text(p,'#v2-heading','Social Network');
+    assert.match(await p.locator('#v2-results').innerText(),/4 Personen/);
+    await p.locator('.v2-nav [data-route="overview"]').click();
+    await text(p,'[data-kpi="N"]','4');
+    await p.locator('[data-action="reset"]').first().click();
+    await text(p,'[data-kpi="N"]','8');
+    await p.locator('[data-multi="topics"] summary').click();
+    await p.locator('[data-multi="topics"] label').filter({hasText:'Forschung'}).locator('input').check();
+    await text(p,'[data-kpi="P"]','28');
+    await text(p,'[data-kpi="K2"]','6');
+    await p.locator('[data-action="reset"]').first().click();
+    await p.locator('[data-multi="ageGroups"] summary').click();
+    await p.locator('[data-multi="ageGroups"] label').filter({hasText:/^1$/}).locator('input').check();
+    await p.getByRole('heading',{name:'Keine ausreichend große Auswertungsgruppe'}).waitFor();
+    assert.equal(await p.locator('[data-kpi]').count(),0,'Small cohort suppressed');
+    await p.locator('[data-mode="standard"]').click();
+    await text(p,'[data-kpi="K2"]','10');
+    await p.locator('[data-mode="robust"]').click();
+    await text(p,'[data-kpi="K2"]','6');
+    await text(p,'[data-kpi="P"]','28');
+    await p.locator('#v2-preset').selectOption('no-sv');
+    await text(p,'[data-kpi="K2"]','6');
+    await p.locator('[data-mode="standard"]').click();
+    await text(p,'[data-kpi="K2"]','10');
+    for(const [route,title] of [['spatial','Spatial Network'],['socio-spatial','Socio-Spatial Analytics'],['hypotheses','Hypothesis Analysis'],['models','Statistical Models'],['quality','Data Quality & Export']]){
+      await p.locator('.v2-nav [data-route="'+route+'"]').click();await text(p,'#v2-heading',title);
+      assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/);
+    }
+    await p.locator('.v2-nav [data-route="overview"]').click();await ready(p);
+    await p.setViewportSize({width:390,height:844});
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile page must not overflow horizontally');
+    await p.locator('[data-mode="explore"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile filter layout must not overflow');
+    assert.equal(await p.locator('#v2-overlapClasses').isDisabled(),true);
+    await p.setViewportSize({width:1440,height:950});
+    await p.locator('[data-mode="standard"]').click();
+    // Existing V1 boots using the same synthetic session; link opens V2 in a new tab.
+    const v1=await c.newPage();await v1.goto(base);
+    const link=v1.locator('a[href="./analytics/"]');
+    await link.waitFor({timeout:15000});
+    assert.equal(await link.getAttribute('target'),'_blank');
+    const popupPromise=v1.waitForEvent('popup');await link.click();
+    const popup=await popupPromise;await ready(popup);await text(popup,'[data-kpi="K2"]','10');
+    assert.match(await popup.url(),/\/analytics\//);
+    // Sign-out from another same-origin tab clears the protected UI.
+    await v1.evaluate(()=>localStorage.removeItem('nxt-test-session'));
+    await p.locator('#v2-login').waitFor({timeout:10000});
+    await popup.locator('#v2-login').waitFor({timeout:10000});
+    assert.equal(await p.locator('[data-kpi]').count(),0);
+    assert.deepEqual(errors,[]);
+    await c.close();
+    const denied=await context(browser,'inactive'),d=await denied.newPage();
+    await d.goto(base+'analytics/');
+    await d.getByRole('heading',{name:'Kein Zugriff'}).waitFor();
+    assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
+    assert.equal(await d.locator('[data-kpi]').count(),0);
+    await denied.close();
+    console.log('AP02 browser tests passed: login, membership, real UI KPIs, filters/denominators, small cohorts, all routes, mobile, V1 link, shared session and cross-tab logout.');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(err=>{console.error(err);process.exitCode=1;});
