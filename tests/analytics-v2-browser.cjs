@@ -246,7 +246,44 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.match(await p.locator('.v2-scope').innerText(),/28 zulässige Paare/);
     await p.locator('[data-action="reset"]').first().click();
     await p.locator('[data-mode="standard"]').click();
-    for(const [route,title] of [['models','Statistical Models'],['quality','Data Quality & Export']]){
+    await p.locator('.v2-nav [data-route="models"]').click();
+    await text(p,'#v2-heading','Statistical Models');
+    await p.getByRole('heading',{name:'Modellgrundlage',exact:true}).waitFor();
+    assert.match(await p.locator('[data-model-content]').innerText(),/Vollständiges H01-Modell\s+Gesperrt/);
+    await p.locator('[data-model-tab="ergm"]').click();
+    assert.match(await p.locator('[data-model-content]').innerText(),/Keine zum aktuellen Datenstand passende/);
+    await p.locator('[data-model-tab="mrqap"]').click();
+    await p.getByRole('heading',{name:'MRQAP · Kontrollmodell',exact:true}).waitFor();
+    await p.locator('[data-model-tab="gof"]').click();
+    await p.getByRole('heading',{name:'Modellgüte · ERGM',exact:true}).waitFor();
+    await p.locator('[data-model-tab="robust"]').click();
+    await p.getByRole('heading',{name:'Robustheitsvergleich',exact:true}).waitFor();
+    await p.locator('[data-model-tab="import"]').click();
+    await p.locator('[data-model-file]:not([disabled])').waitFor();
+    // Independently derive a matching aggregate *blocked* result from synthetic fixture.
+    const result=await p.evaluate(async()=>{
+      const engine=window.NXTAnalyticsV2,models=window.NXTAnalyticsModels,cfg=window.NXT_CONFIG;
+      const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
+      const data=await engine.load(db);data.routing=await window.NXTAnalyticsSpatial.loadModels(db);
+      const source=models.input(data,engine),hash=await models.fingerprint(source),n=models.completeIndices(source).length;
+      return {schema_version:'nxt-ap06-result-v1',method_version:'ap06-v1',input_sha256:hash,scope:'distance_only',seed:20261209,persons:n,source_persons:source.person_codes.length,excluded_persons:source.person_codes.length-n,distance_basis:source.distance_basis,presence_policy:'included',presence_correlation:null,review_required:true,packages:{R:'synthetic',ergm:'synthetic',sna:'synthetic',network:'synthetic',igraph:'synthetic',coda:'synthetic'},runs:['main','and','no-sv'].map(variant=>({variant,status:'blocked',edges:models.supportContext(source,variant).edges,possible_pairs:n*(n-1)/2,ergm:null,mrqap:null,gof:null,conditional_effects:null,diagnostics:{code:'insufficient_support',min_ess:null,warnings:0,aic:null,bic:null,h02_support:models.supportContext(source,variant).h02Support}}))};
+    });
+    const importFile=async obj=>p.locator('[data-model-file]').setInputFiles({name:'synthetic-result.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
+    await importFile({...result,input_sha256:'0'.repeat(64)});
+    await p.waitForFunction(()=>document.querySelector('[data-model-feedback]')?.textContent.includes('Import abgelehnt'));
+    await importFile(result);
+    await p.waitForFunction(()=>document.querySelector('[data-model-feedback]')?.textContent.includes('Passender Ergebnisstand geladen'));
+    await p.locator('[data-model-tab="ergm"]').click();
+    assert.match(await p.locator('[data-model-content]').innerText(),/Voraussetzungen nicht erfüllt/);
+    await p.locator('[data-mode="explore"]').click();
+    assert.match(await p.locator('#v2-results').innerText(),/Globale explorative Filter verändern keine importierten R-Modelle/);
+    await p.waitForFunction(()=>document.querySelector('[data-model-content]')?.textContent.includes('Importierte Ergebnisdatei'));
+    await p.locator('[data-mode="standard"]').click();
+    await p.locator('[data-model-tab="import"]').click();
+    await p.locator('[data-model-clear]:not([disabled])').waitFor();
+    await p.locator('[data-model-clear]').click();
+    assert.match(await p.locator('[data-model-feedback]').innerText(),/Ergebnis entfernt/);
+    for(const [route,title] of [['quality','Data Quality & Export']]){
       await p.locator('.v2-nav [data-route="'+route+'"]').click();await text(p,'#v2-heading',title);
       assert.match(await p.locator('#v2-results').innerText(),/In Vorbereitung/i);
     }
@@ -268,6 +305,9 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.v2-nav [data-route="hypotheses"]').click();
     await p.locator('[data-socio-tab="h02"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile hypothesis tables must stay in scroll region');
+    await p.locator('.v2-nav [data-route="models"]').click();
+    await p.locator('[data-model-tab="readiness"]').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile model page must not overflow');
     await p.locator('.v2-nav [data-route="overview"]').click();
     await ready(p);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile page must not overflow horizontally');
@@ -297,6 +337,6 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
     assert.equal(await d.locator('[data-kpi]').count(),0);
     await denied.close();
-    console.log('AP05 browser tests passed: AP01–AP04 regression, login, global filters, R4/R6, hypothesis tabs, overlap gate, B4 selection warning, responsive layout, V1 shared session and logout.');
+    console.log('AP06 browser tests passed: AP01–AP05 regression, model readiness, model tabs, snapshot-bound JSON import, invalid-file rejection, fixed model population, mobile and shared authentication.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(err=>{console.error(err);process.exitCode=1;});
