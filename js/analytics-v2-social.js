@@ -175,10 +175,11 @@ function createSocialAnalytics(){
     const cellTitle=(c,i,j)=>`${people[i].person_code} / ${people[j].person_code}: ${c.state==="diagonal"?"keine Selbstbeziehung":c.state==="excluded"?"Paar nicht Teil der Auswahl":c.state==="unknown"?"Kante, Häufigkeit unbekannt":c.state==="absent"?"keine Kante gemäß Auswahl":mode==="binary"?"Kante vorhanden":"B3 = "+num(c.value,c.value%1?1:0)}`;
     return panel("Adjazenzmatrix","Personen × Personen, symmetrisch. Sortierung und Zoom ändern ausschließlich die Darstellung.",`<div class="social-controls">${selectField("matrixMode","Wert",[["binary","Binär (0 / 1)"],["weighted","Gewichtet (B3)"]],mode)}${selectField("matrixSort","Sortierung",[["code","Personen-ID"],["building","Gebäude"],["discipline","Fachgruppe"],["status_group","Statusgruppe"],["degree","Kontaktzahl"]],sort)}${selectField("matrixSize","Zellgröße",[["compact","Kompakt"],["normal","Normal"],["large","Groß"]],cellSize)}</div><div class="v2-table-wrap social-matrix-wrap ${esc(cellSize)}" tabindex="0" role="region" aria-label="Adjazenzmatrix mit horizontalem und vertikalem Scrollen"><table class="social-matrix" data-social-matrix="${mode}"><caption class="sr-only">Pseudonymisierte Adjazenzmatrix. 0 bedeutet keine Kante, Punkt bedeutet nicht ausgewähltes Paar, Fragezeichen fehlende Häufigkeit.</caption><thead><tr><th scope="col">ID</th>${people.map(p=>`<th scope="col">${esc(p.person_code)}</th>`).join("")}</tr></thead><tbody>${people.map((p,i)=>`<tr><th scope="row">${esc(p.person_code)}</th>${cells[i].map((c,j)=>`<td class="${esc(c.state)}"${shade(c)} title="${esc(cellTitle(c,i,j))}" aria-label="${esc(cellTitle(c,i,j))}">${cellLabel(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div><div class="social-legend"><span>0 · keine ausgewählte Kante</span><span>${mode==="binary"?"1 · Kante":"1–5 · B3"}</span><span>? · B3 fehlt</span><span>· · Paar außerhalb Auswahl</span><span>– · Diagonale</span></div>${note("Interne pseudonymisierte Einzeldaten. Die Matrix dient der Analyse und ist nicht für eine Veröffentlichung bestimmt. Export wird in AP 07 gesondert geregelt.")}`);
   }
-  function mount(host,a){
+  function mount(host,a,prefs={}){
     const doc=host.ownerDocument,win=doc.defaultView;
     const people=a.persons.slice().sort((x,y)=>String(x.person_code).localeCompare(String(y.person_code),"de",{numeric:true})),byId=new Map(people.map(p=>[p.person_id,p])),metricById=new Map(a.nodes.map(n=>[n.person_id,n]));
-    const local={tab:"graph",layout:"circle",color:"building",size:"degree",ties:"all",confirmed:false,hideIsolates:false,labels:true,focus:"",zoom:1,panX:0,panY:0,yaw:-.38,pitch:.25,expanded:false,matrixSort:"code",matrixMode:"binary",matrixSize:"normal",mixField:"discipline"};
+    const local=Object.assign(prefs,{tab:"graph",layout:"circle",color:"building",size:"degree",ties:"all",confirmed:false,hideIsolates:false,labels:true,focus:"",zoom:1,panX:0,panY:0,yaw:-.38,pitch:.25,matrixSort:"code",matrixMode:"binary",matrixSize:"normal",mixField:"discipline",...prefs,expanded:false});
+    const graphAllowed=knownRate(a.population.edges,a.population.eligiblePairs)&&(!a.edges.length||support(a.edges)>=MIN);
     const threshold=a.settings.strongThreshold??3;
     const tabs=[["graph","Netzwerkgraph"],["matrix","Adjazenzmatrix"],["metrics","Network Metrics"],["homophily","Homophilie"],["clusters","Clusteranalyse"]];
     host.innerHTML=`<div data-social="true"><p class="v2-scope">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare · ${knownRate(a.population.edges,a.population.eligiblePairs)?num(a.population.edges)+" Kanten":"Kantenzahl nicht ausgewiesen"}. Unveränderte wissenschaftliche Grundgesamtheit für die Darstellungsfilter.</p><div class="panel social-tabbar" role="group" aria-label="Soziale Analysebereiche">${tabs.map(([k,l])=>`<button type="button" class="btn" data-social-tab="${k}" aria-pressed="${k==="graph"}">${l}</button>`).join("")}</div><div data-social-content></div></div>`;
@@ -280,6 +281,8 @@ function createSocialAnalytics(){
       local.expanded=value;
       if(!graphPanel)return;
       graphPanel.classList.toggle("social-expanded",value);
+      if(value){graphPanel.setAttribute("role","dialog");graphPanel.setAttribute("aria-modal","true");graphPanel.setAttribute("aria-label","Netzwerkgraph im Vollbild");}
+      else{graphPanel.removeAttribute("role");graphPanel.removeAttribute("aria-modal");graphPanel.removeAttribute("aria-label");}
       const b=graphPanel.querySelector('[data-social-action="fullscreen"]');b.setAttribute("aria-pressed",String(value));b.textContent=value?"Vollbild schließen":"Vollbild";
       if(value)b.focus();
     }
@@ -290,6 +293,7 @@ function createSocialAnalytics(){
       if(frame){win.cancelAnimationFrame(frame);frame=0;}
       svg=null;graphPanel=null;
       scope.querySelectorAll("[data-social-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.socialTab===local.tab)));
+      if(["graph","matrix"].includes(local.tab)&&!graphAllowed){content.innerHTML=panel("Auswahl nicht ausgewiesen","Die Auswahl enthält eine zu kleine Anzahl an Kanten, beteiligten Personen oder verbleibenden Paaren. Bitte Filter anpassen.",unavailable());return;}
       if(local.tab==="graph"){
         content.innerHTML=graphHtml();graphPanel=content.querySelector(".social-graph");svg=content.querySelector("[data-social-svg]");setExpanded(local.expanded);updateGraph(true);graphEvents();
       }else if(local.tab==="matrix")content.innerHTML=matrixHtml(a,local.matrixSort,local.matrixMode,local.matrixSize);
@@ -319,7 +323,8 @@ function createSocialAnalytics(){
       }
     });
     scope.addEventListener("keydown",e=>{
-      if(e.key==="Escape"&&local.expanded){setExpanded(false);graphPanel?.querySelector('[data-social-action="fullscreen"]')?.focus();}
+      if(e.key==="Escape"&&local.expanded){e.preventDefault();setExpanded(false);graphPanel?.querySelector('[data-social-action="fullscreen"]')?.focus();return;}
+      if(e.key==="Tab"&&local.expanded&&graphPanel){const items=[...graphPanel.querySelectorAll('button:not([disabled]),select:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=items[0],last=items[items.length-1];if(e.shiftKey&&doc.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&doc.activeElement===last){e.preventDefault();first?.focus();}}
     });
     renderTab();
   }
