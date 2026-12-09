@@ -25,7 +25,7 @@ async function run(){
  assert.throws(()=>models.validateResult({...base,raw_rows:[{person:'TEST-1'}]},hash,source));
  assert.throws(()=>models.validateResult({...base,runs:base.runs.map((r,i)=>i===0?{...r,edges:27}:r)},hash,source));
  assert.throws(()=>models.validateResult({...base,runs:base.runs.map((r,i)=>i===0?{...r,status:'estimated',diagnostics:{...r.diagnostics,code:'review_required',h02_support:true}}:r)},hash,source));
- const matrix=engine.buildMatrices(data,{rule:"or",weight:"mean"}),clusterHash=await models.fingerprint(matrix,webcrypto);
+ const matrix=models.clusterInput(data,engine),clusterHash=await models.fingerprint(matrix,webcrypto);
  const cluster={schema_version:'nxt-k18-v1',method_version:matrix.version,settings:matrix.settings,model:'weighted undirected Louvain, resolution 1',seed:20261209,igraph_version:'synthetic',r_version:'synthetic',persons:8,unweighted_edges:28,weighted_edges:28,missing_weight_edges:0,weighted_isolates:0,modularity:0,null_model:{iterations:1000,swaps_attempted_per_graph:560,degree_sequence_preserved:true,weight_distribution_preserved:true,strength_sequence_preserved:false,mean_q:0,share_at_least_observed:1},ari_building:0,ari_discipline:0,ari_building_n:8,ari_discipline_n:8,cluster_count:1,cluster_sizes_at_least_three:[8],small_clusters_suppressed:false,confidentiality:'Internal research result only; not anonymous or approved for publication.',input_sha256:clusterHash};
  assert.equal(models.validateCluster(cluster,clusterHash,matrix),cluster);
  assert.throws(()=>models.validateCluster({...cluster,input_sha256:hash},clusterHash,matrix));
