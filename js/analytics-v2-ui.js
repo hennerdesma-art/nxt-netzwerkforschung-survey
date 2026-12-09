@@ -141,10 +141,10 @@
     if(!sessionResult.data?.session)return {kind:"login"};
     const {data,error}=await state.db.auth.getUser();
     if(error||!data?.user)return {kind:"login",message:"Die Anmeldung ist nicht mehr gültig. Bitte erneut anmelden."};
-    const m=await state.db.from("survey_members").select("user_id,active").eq("user_id",data.user.id).maybeSingle();
+    const m=await state.db.from("survey_members").select("user_id,active,role").eq("user_id",data.user.id).maybeSingle();
     if(m.error)throw Error("Membership check failed");
     if(!m.data?.active)return {kind:"denied",message:"Dieses Konto besitzt keine aktive Freigabe für die Forschungsplattform."};
-    return {kind:"ok",userId:data.user.id};
+    return {kind:"ok",userId:data.user.id,role:m.data.role};
   }
   async function refresh(){
     if(!state.db){renderAuth("error","Die Anmeldung konnte nicht initialisiert werden.");return;}
@@ -169,6 +169,27 @@
       if(generation!==state.generation)return;
       clearProtected("error","Die Anmeldung oder Analysedaten konnten nicht vollständig geprüft werden. Bitte Netzwerkverbindung kontrollieren und erneut versuchen.");
     }finally{if(generation===state.generation)state.loading=false;}
+  }
+  async function authorizeResearchExport(snapshot,identityOnly=false){
+    const generation=state.generation,userId=state.userId;
+    if(!state.data||state.loading||state.signingOut||currentPage()[0]!=="quality")throw Error("No active export context");
+    const verify=async()=>{
+      const a=await checkMember();
+      if(generation!==state.generation||!state.data||state.userId!==userId||currentPage()[0]!=="quality")throw Error("Export context changed");
+      if(a.kind!=="ok"||a.userId!==userId){
+        clearProtected(a.kind==="ok"?"login":a.kind,a.message);
+        throw Error("Membership revoked");
+      }
+      if(a.role!=="admin")throw Error("Admin export role required");
+    };
+    await verify();
+    if(identityOnly)return snapshot;
+    const fresh=await engine.load(state.db);
+    fresh.routing=await win.NXTAnalyticsSpatial.loadModels(state.db);
+    await verify();
+    // Reject a changed source, including interview revisions and routing state.
+    if(JSON.stringify(fresh)!==JSON.stringify(snapshot))throw Error("Research snapshot changed; refresh required");
+    return fresh;
   }
   async function revalidate(){
     if(!state.data||state.loading||state.checking||state.signingOut)return;
@@ -213,13 +234,13 @@
   function renderShell(){
     if(!state.data)return;
     const page=currentPage();
-    root.innerHTML=`<a class="v2-skip" href="#v2-main-content" data-action="skip">Zum Inhalt springen</a><div class="v2-shell"><aside class="v2-sidebar"><a class="sidebar-logo" href="#overview" aria-label="NXT Executive Overview"><img src="../assets/nxt-logo.png" alt="NXT Hochschule Reutlingen"></a><div class="v2-workspace"><span class="eyebrow">Research Workspace</span><strong>Network Analytics</strong><small>Version 2 · Research Lab</small></div><nav class="v2-nav" aria-label="Analysebereiche">${pages.map(p=>`<a href="#${p[0]}" data-route="${p[0]}" ${p[0]===page[0]?'aria-current="page"':""}>${icon(p[4])}<span>${p[2]}</span><span class="v2-nav-number">${p[1]}</span></a>`).join("")}</nav><div class="v2-side-end"><a class="v2-back" href="../index.html">${icon("back")} Netzwerkforschung V1</a><div class="v2-side-note">Hochschule Reutlingen · NXT<br>Interne, pseudonymisierte Forschungsdaten.<br>Nur für das freigeschaltete Team.</div></div></aside><div class="v2-main"><header class="v2-topbar"><div><div class="v2-topbar-title">NXT <span>/ Network Analytics</span></div><div class="v2-topbar-sub">Sozial-räumliche Netzwerkforschung</div></div><div class="v2-top-actions"><span class="v2-connected">Team-Zugang</span><button type="button" class="btn btn-light btn-sm" data-action="refresh" aria-label="Analysedaten aktualisieren">${icon("refresh")}<span class="v2-top-label">Aktualisieren</span></button><button type="button" class="btn btn-light btn-sm" data-action="logout" aria-label="Abmelden">${icon("logout")}<span class="v2-top-label">Abmelden</span></button></div></header><main id="v2-main-content" class="v2-content" tabindex="-1"><div id="v2-page-head"></div><section id="v2-controls" aria-label="Globale Analysefilter"></section><div id="v2-context"></div><section id="v2-results" aria-live="polite" aria-label="Analyseergebnisse"></section><footer class="v2-footer">Interne Forschungsumgebung · AP 06 · Methodenstand ${esc(engine.VERSION)} · Social ${esc(win.NXTAnalyticsSocial?.VERSION||"ausstehend")} · Spatial ${esc(win.NXTAnalyticsSpatial?.VERSION||"ausstehend")} · Socio-Spatial ${esc(win.NXTAnalyticsSocio?.VERSION||"ausstehend")} · Keine Veröffentlichung personenbezogener Einzelergebnisse.</footer></main></div></div>`;
+    root.innerHTML=`<a class="v2-skip" href="#v2-main-content" data-action="skip">Zum Inhalt springen</a><div class="v2-shell"><aside class="v2-sidebar"><a class="sidebar-logo" href="#overview" aria-label="NXT Executive Overview"><img src="../assets/nxt-logo.png" alt="NXT Hochschule Reutlingen"></a><div class="v2-workspace"><span class="eyebrow">Research Workspace</span><strong>Network Analytics</strong><small>Version 2 · Research Lab</small></div><nav class="v2-nav" aria-label="Analysebereiche">${pages.map(p=>`<a href="#${p[0]}" data-route="${p[0]}" ${p[0]===page[0]?'aria-current="page"':""}>${icon(p[4])}<span>${p[2]}</span><span class="v2-nav-number">${p[1]}</span></a>`).join("")}</nav><div class="v2-side-end"><a class="v2-back" href="../index.html">${icon("back")} Netzwerkforschung V1</a><div class="v2-side-note">Hochschule Reutlingen · NXT<br>Interne, pseudonymisierte Forschungsdaten.<br>Nur für das freigeschaltete Team.</div></div></aside><div class="v2-main"><header class="v2-topbar"><div><div class="v2-topbar-title">NXT <span>/ Network Analytics</span></div><div class="v2-topbar-sub">Sozial-räumliche Netzwerkforschung</div></div><div class="v2-top-actions"><span class="v2-connected">Team-Zugang</span><button type="button" class="btn btn-light btn-sm" data-action="refresh" aria-label="Analysedaten aktualisieren">${icon("refresh")}<span class="v2-top-label">Aktualisieren</span></button><button type="button" class="btn btn-light btn-sm" data-action="logout" aria-label="Abmelden">${icon("logout")}<span class="v2-top-label">Abmelden</span></button></div></header><main id="v2-main-content" class="v2-content" tabindex="-1"><div id="v2-page-head"></div><section id="v2-controls" aria-label="Globale Analysefilter"></section><div id="v2-context"></div><section id="v2-results" aria-live="polite" aria-label="Analyseergebnisse"></section><footer class="v2-footer">Interne Forschungsumgebung · AP 07 · Methodenstand ${esc(engine.VERSION)} · Social ${esc(win.NXTAnalyticsSocial?.VERSION||"ausstehend")} · Spatial ${esc(win.NXTAnalyticsSpatial?.VERSION||"ausstehend")} · Socio-Spatial ${esc(win.NXTAnalyticsSocio?.VERSION||"ausstehend")} · Keine Veröffentlichung personenbezogener Einzelergebnisse.</footer></main></div></div>`;
     renderPageHead();renderControls();renderResults();
   }
   function renderPageHead(){
     const p=currentPage(),host=doc.getElementById("v2-page-head");
     if(!host)return;
-    host.innerHTML=`<div class="v2-intro"><div><div class="eyebrow">NXT | Analyse ${p[1]}</div><h1 id="v2-heading">${p[2]}</h1><p>${p[3]}</p></div><span class="v2-version">V2 · ${["overview","social","spatial","socio-spatial","hypotheses"].includes(p[0])?"Live-Analyse":p[0]==="models"?"R-Ergebnisse":"Aufbau"}</span></div>`;
+    host.innerHTML=`<div class="v2-intro"><div><div class="eyebrow">NXT | Analyse ${p[1]}</div><h1 id="v2-heading">${p[2]}</h1><p>${p[3]}</p></div><span class="v2-version">V2 · ${["overview","social","spatial","socio-spatial","hypotheses","quality"].includes(p[0])?"Live-Analyse":p[0]==="models"?"R-Ergebnisse":"Aufbau"}</span></div>`;
     root.querySelectorAll("[data-route]").forEach(el=>{if(el.dataset.route===p[0])el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
   }
   function fieldHtml(f){
@@ -303,7 +324,7 @@
     const cells=new Map(m.K11.map(c=>[c.building+"|"+c.discipline,c]));
     const matrix=groupKeys.length&&buildingKeys.length?`<div class="v2-table-wrap" tabindex="0" role="region" aria-label="Gebäude-Fach-Kreuztabelle"><table class="v2-table"><caption class="sr-only">Personen nach Gebäude und Fach; kleine Zellen unterdrückt</caption><thead><tr><th scope="col">Gebäude</th>${groupKeys.map(([,label])=>`<th scope="col">${esc(label)}</th>`).join("")}</tr></thead><tbody>${buildingKeys.map(([building,label])=>`<tr><th scope="row">${esc(label)}</th>${groupKeys.map(([disc])=>{const c=cells.get(building+"|"+disc);return `<td>${c&&!c.suppressed?`<span class="v2-cell">${num(c.count)}</span>`:'<span class="v2-cell-muted" aria-label="Nicht ausgewiesen">–</span>'}</td>`;}).join("")}</tr>`).join("")}</tbody></table></div>`:suppressNote();
     const dataDate=state.data.distanceClasses?.[0]?.dataset_date;
-    return `<p class="v2-scope" data-scope="true">Auswahl: ${num(p.persons)} Personen · ${num(p.eligiblePairs)} zulässige Paare · ${edgeAllowed?num(p.edges)+" Kanten":"Kantenzahl nicht ausgewiesen"} · ${esc(state.mode==="standard"?"Standardanalyse":state.mode==="robust"?"Robustheitsanalyse":"Explorative Analyse")}</p><div class="v2-kpis">${kpis}</div><div class="v2-grid"><section class="panel v2-panel"><h2>Beziehungsstärke</h2><p class="v2-panel-desc">K7 · Verteilung der Kontakte nach der gewählten B3-Schwelle.</p>${tieChart}</section><section class="panel v2-panel"><h2>Netzwerkstruktur</h2><p class="v2-panel-desc">K6, K12, K14 · Struktur der ausgewählten ungerichteten Beziehungen.</p><div class="v2-metric-list">${metricRow("Kontaktzahl · Median",edgeAllowed?num(degree.median,1):"–")}${metricRow("Kontaktzahl · Min. / Max.",edgeAllowed?`${num(degree.min)} / ${num(degree.max)}`:"–")}${metricRow("Transitivität",edgeAllowed&&m.K12.triples>=3?pct(m.K12.value):"–")}${metricRow("Zusammenhängende Komponenten",edgeAllowed?fmtCount(m.K14.components):"–")}${metricRow("Isolierte Personen",edgeAllowed&&countOk(p.persons-m.K14.isolates)?fmtCount(m.K14.isolates):"–")}</div></section></div><div class="v2-grid"><section class="panel v2-panel"><h2>Räumlicher Zusammenhang</h2><p class="v2-panel-desc">R1 · R2 · Modelldistanzen${dataDate?" (Stand "+esc(dataDate)+")":""}. Fehlende Etagen sind nicht als „verschieden“ gewertet.</p><div class="v2-metric-list">${distRows}</div></section><section class="panel v2-panel"><h2>Fachliche Durchmischung</h2><p class="v2-panel-desc">K9 · Newman-Assortativität: −1 = gegensätzlich, 0 = keine nominale assortative Mischung, +1 = gleichartig.</p><div class="v2-metric-list">${[["discipline","Fach"],["building","Gebäude"],["status","Status"]].map(([key,label])=>metricRow(label,edgeAllowed&&m.K9[key].n>=3&&countOk(p.edges-m.K9[key].n)?num(m.K9[key].value,3):"–")).join("")}</div><p class="v2-note">„Sonstiges“ wird bei Fachvergleichen je Person intern getrennt kodiert.</p></section></div><section class="panel v2-panel"><h2>Gebäude × Fach</h2><p class="v2-panel-desc">K11 · Anzahl ausgewählter Personen je Kombination. Keine Randtotalen; kleine Gruppen und Zellen werden nicht einzeln ausgewiesen.</p>${matrix}</section><p class="v2-note warn"><strong>Methodischer Hinweis:</strong> Wegeüberschneidungen sind noch nicht berechnet. Das metrische Wegenetz, Louvain-Auswertung, ERGM und MRQAP folgen in den vorgesehenen Arbeitspaketen. Der Mindestgruppenschutz ist vorläufig; keine anonymisierte Veröffentlichung.</p><p class="v2-footer">Daten abgerufen: ${esc(state.loadedAt.toLocaleString("de-DE"))} · Live-Auswertung der geschützten AP-01-Views.</p>`;
+    return `<p class="v2-scope" data-scope="true">Auswahl: ${num(p.persons)} Personen · ${num(p.eligiblePairs)} zulässige Paare · ${edgeAllowed?num(p.edges)+" Kanten":"Kantenzahl nicht ausgewiesen"} · ${esc(state.mode==="standard"?"Standardanalyse":state.mode==="robust"?"Robustheitsanalyse":"Explorative Analyse")}</p><div class="v2-kpis">${kpis}</div><div class="v2-grid"><section class="panel v2-panel"><h2>Beziehungsstärke</h2><p class="v2-panel-desc">K7 · Verteilung der Kontakte nach der gewählten B3-Schwelle.</p>${tieChart}</section><section class="panel v2-panel"><h2>Netzwerkstruktur</h2><p class="v2-panel-desc">K6, K12, K14 · Struktur der ausgewählten ungerichteten Beziehungen.</p><div class="v2-metric-list">${metricRow("Kontaktzahl · Median",edgeAllowed?num(degree.median,1):"–")}${metricRow("Kontaktzahl · Min. / Max.",edgeAllowed?`${num(degree.min)} / ${num(degree.max)}`:"–")}${metricRow("Transitivität",edgeAllowed&&m.K12.triples>=3?pct(m.K12.value):"–")}${metricRow("Zusammenhängende Komponenten",edgeAllowed?fmtCount(m.K14.components):"–")}${metricRow("Isolierte Personen",edgeAllowed&&countOk(p.persons-m.K14.isolates)?fmtCount(m.K14.isolates):"–")}</div></section></div><div class="v2-grid"><section class="panel v2-panel"><h2>Räumlicher Zusammenhang</h2><p class="v2-panel-desc">R1 · R2 · Modelldistanzen${dataDate?" (Stand "+esc(dataDate)+")":""}. Fehlende Etagen sind nicht als „verschieden“ gewertet.</p><div class="v2-metric-list">${distRows}</div></section><section class="panel v2-panel"><h2>Fachliche Durchmischung</h2><p class="v2-panel-desc">K9 · Newman-Assortativität: −1 = gegensätzlich, 0 = keine nominale assortative Mischung, +1 = gleichartig.</p><div class="v2-metric-list">${[["discipline","Fach"],["building","Gebäude"],["status","Status"]].map(([key,label])=>metricRow(label,edgeAllowed&&m.K9[key].n>=3&&countOk(p.edges-m.K9[key].n)?num(m.K9[key].value,3):"–")).join("")}</div><p class="v2-note">„Sonstiges“ wird bei Fachvergleichen je Person intern getrennt kodiert.</p></section></div><section class="panel v2-panel"><h2>Gebäude × Fach</h2><p class="v2-panel-desc">K11 · Anzahl ausgewählter Personen je Kombination. Keine Randtotalen; kleine Gruppen und Zellen werden nicht einzeln ausgewiesen.</p>${matrix}</section><p class="v2-note warn"><strong>Methodischer Hinweis:</strong> Die validierten Wegeüberschneidungen stehen noch aus. R-Eingabedateien und Datenqualität sind unter Data Quality &amp; Export verfügbar; Ergebnisse werden im statistischen Bereich nach Datenstandsprüfung importiert. Mindestgruppenschutz vorläufig, keine anonymisierte Veröffentlichung.</p><p class="v2-footer">Daten abgerufen: ${esc(state.loadedAt.toLocaleString("de-DE"))} · Live-Auswertung der geschützten AP-01-Views.</p>`;
   }
   const plan={
     social:[["Netzwerkgraph","Interaktive 2D-/3D-Ansicht mit pseudonymisierten Knoten, Kantengewichten und Layoutsteuerung."],["Adjazenzmatrix","Binäre und gewichtete Beziehungen; Fach und Gebäude als Sortierung."],["Zentralität & Struktur","Degree, Betweenness, Transitivität, Pfadlänge und Komponenten."],["Homophilie & Cluster","Assortativität, E-I-Index und gewichtetes Louvain-Verfahren."]],
@@ -316,11 +337,15 @@
   function renderResults(){
     const host=doc.getElementById("v2-results");if(!host||!state.data)return;
     renderContext();
-    const err=state.mode==="explore"?getError():"";
+    const err=state.mode==="explore"&&!["models","quality"].includes(currentPage()[0])?getError():"";
     if(err){host.innerHTML=`<div class="panel v2-panel v2-status" role="alert"><h2>Filter prüfen</h2><p>${esc(err)}</p></div>`;return;}
     try{
       const p=currentPage();
-      const a=engine.analyze(state.data,{...analysisOptions(),permutations:p[0]==="social"});
+      if(p[0]==="quality"){
+        if(!win.NXTAnalyticsQuality?.mount||!win.NXTAnalyticsModels)throw Error("Quality module missing");
+        win.NXTAnalyticsQuality.mount(host,state.data,engine,win.NXTAnalyticsModels,authorizeResearchExport,state.mode);return;
+      }
+      const a=engine.analyze(state.data,p[0]==="models"?{permutations:false}:{...analysisOptions(),permutations:p[0]==="social"});
       if(p[0]==="social"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSocial?.mount)throw Error("Social analytics module missing");
         win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,state.mode==="standard"?state.modelPrefs.clusterResult:null);
