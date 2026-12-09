@@ -95,7 +95,7 @@ ergm_fit<-function(y,x,simulations=SIMS){
   rhs<-paste(c("edges","gwdegree(0.5,fixed=TRUE)","gwesp(0.5,fixed=TRUE)",paste0("edgecov(",names(x),")")),collapse=" + ")
   form<-as.formula(paste("nw ~",rhs),env=env)
   set.seed(SEED)
-  fit<-ergm::ergm(form,estimate="MLE",control=ergm::control.ergm(MCMC.burnin=16384,MCMC.interval=1024,MCMC.samplesize=4096,MCMLE.maxit=40))
+  fit<-ergm::ergm(form,estimate="MLE",control=ergm::control.ergm(MCMC.burnin=16384,MCMC.interval=1024,MCMC.samplesize=4096,MCMLE.maxit=60,MCMLE.steplength=0.5,MCMLE.termination="confidence",MCMLE.dampening=TRUE))
   beta<-coef(fit);cov<-vcov(fit);se<-sqrt(diag(cov))
   if(length(beta)!=3+length(x)||any(!is.finite(beta))||any(!is.finite(se))||any(se<=0)||any(abs(beta)>100)||any(se>100))stop("Invalid or unstable MCMLE coefficients")
   term<-c("edges","gwdegree","gwesp",names(x))
@@ -173,21 +173,21 @@ run_variant<-function(prepared,variant){
 }
 as_rows<-function(m)lapply(seq_len(nrow(m)),function(i)lapply(m[i,],function(v)if(is.na(v))NULL else unname(v)))
 synthetic<-function(){
-  n<-24L;ids<-paste0("TEST",seq_len(n));set.seed(SEED)
-  b<-rep(c("A","B","C"),each=8);f<-rep(rep(c("X","Y"),each=4),3);s<-rep(c("P","Q"),12)
+  n<-36L;ids<-paste0("TEST",seq_len(n));set.seed(SEED)
+  b<-rep(c("A","B","C"),each=12);f<-rep(rep(c("X","Y"),each=6),3);s<-rep(c("P","Q"),18)
   m<-function(v)outer(v,v,"==")*1
   dist<-matrix(runif(n*n,1,700),n);dist<-(dist+t(dist))/2;diag(dist)<-0
   presence<-matrix(sample(0:5,n*n,TRUE),n);presence[lower.tri(presence)]<-t(presence)[lower.tri(presence)]
-  y<-matrix(rbinom(n*n,1,.45),n);y[lower.tri(y)]<-t(y)[lower.tri(y)];diag(y)<-0
+  y<-matrix(rbinom(n*n,1,.22),n);y[lower.tri(y)]<-t(y)[lower.tri(y)];diag(y)<-0
   a<-lapply(seq_len(n),function(i)list(person_code=ids[i],building=b[i],discipline_key=f[i],status_group=s[i],presence_day_count=3L))
   list(schema_version="nxt-ap06-input-v1",method_version=VERSION,seed=SEED,distance_basis="imported_office_matrix",person_codes=as.list(ids),attributes=a,adjacency=list(main=as_rows(y),and=as_rows(y),`no-sv`=as_rows(y)),distance_m=as_rows(dist),same_building=as_rows(m(b)),same_discipline=as_rows(m(f)),common_presence_days=as_rows(presence),path_overlap_per_100m=NULL)
 }
 self_test<-function(){
   d<-synthetic();p<-prepare(d,"distance_only")
-  stopifnot(p$n==24L,p$policy=="included",design_ok(p$x),support_ok(p$a$main,p$x))
+  stopifnot(p$n==36L,p$policy=="included",design_ok(p$x),support_ok(p$a$main,p$x))
   stopifnot(inherits(try(prepare(d,"full"),silent=TRUE),"try-error"))
   d$attributes[[1]]$discipline_key<-NULL
-  stopifnot(prepare(d,"distance_only")$n==23L)
+  stopifnot(prepare(d,"distance_only")$n==35L)
   # Test actual MRQAP API with a small synthetic run. No research data.
   q<-mrqap_fit(p$a$main,p$x,20L)
   stopifnot(length(q)==length(p$x)+1L,all(vapply(q,function(z)is.finite(z$p),logical(1))))
