@@ -1,0 +1,25 @@
+/* AP05 | Descriptive socio-spatial and hypothesis analytics, V2 only. */
+.nxt-v2 .socio-panel{min-width:0;margin-bottom:15px}
+.nxt-v2 .socio-controls{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
+.nxt-v2 .socio-controls .v2-field{width:min(100%,260px)}
+.nxt-v2 .socio-chart{display:grid;gap:12px;padding:14px 0 18px}
+.nxt-v2 .socio-chart-axis{display:flex;justify-content:space-between;font-size:11px;color:#536b73;border-bottom:1px solid #d5e5e6;padding:0 0 6px}
+.nxt-v2 .socio-chart-group{display:grid;gap:7px;padding:0 0 10px;border-bottom:1px solid #e8eff0}
+.nxt-v2 .socio-chart-group>strong{font-size:12px;color:#25434c;line-height:1.4}
+.nxt-v2 .socio-bar{min-width:0}
+.nxt-v2 .socio-bar .v2-bar-label{flex-wrap:wrap;gap:5px;font-size:12px}
+.nxt-v2 .socio-bar .v2-bar-label strong{font-variant-numeric:tabular-nums}
+.nxt-v2 .socio-fill-internal{background:#00777e}
+.nxt-v2 .socio-fill-external{background:#8056a8}
+.nxt-v2 .socio-table th,.nxt-v2 .socio-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.nxt-v2 .socio-table td{text-align:right;font-variant-numeric:tabular-nums;min-width:75px}
+.nxt-v2 .socio-table th[scope="row"]{min-width:135px}
+.nxt-v2 .socio-pending{padding:18px;border:1px solid #d8e6e8;border-radius:12px;background:#f4f8f8;display:grid;gap:8px;color:#425d66;line-height:1.5}
+.nxt-v2 .socio-pending strong{color:#25434c}
+.nxt-v2 .socio-pending p{margin:0;font-size:13px}
+.nxt-v2 .socio-hyp-header{padding:clamp(16px,2.4vw,25px);margin-bottom:15px;border-left:4px solid #008b92;display:grid;gap:8px}
+.nxt-v2 .socio-hyp-header h2{margin:0;color:#25434c;font-size:clamp(18px,2.3vw,25px)}
+.nxt-v2 .socio-hyp-header p{margin:0;color:#425d66;font-size:14px;line-height:1.5}
+.nxt-v2 .socio-hyp-status{font-size:12px;color:#536b73;font-weight:650}
+@media(min-width:900px){.nxt-v2 .socio-chart{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px}.nxt-v2 .socio-chart-axis{grid-column:1/-1}}
+@media(max-width:540px){.nxt-v2 .socio-table td{min-width:70px}.nxt-v2 .socio-table th[scope="row"]{min-width:115px}.nxt-v2 .socio-pending{padding:12px}}
