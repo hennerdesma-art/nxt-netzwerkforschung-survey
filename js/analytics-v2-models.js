@@ -26,19 +26,33 @@ function createModelWorkspace(){
    const bytes=new TextEncoder().encode(JSON.stringify(source));
    return [...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
  }
+ const completeIndices=source=>source.attributes.flatMap((a,i)=>["discipline_key","status_group","building"].every(k=>typeof a[k]==="string"&&a[k].trim())&&Number.isInteger(a.presence_day_count)&&a.presence_day_count>=0&&a.presence_day_count<=5?[i]:[]);
+ function supportContext(source,variant,indices=completeIndices(source)){
+   let edges=0;const cells=Array.from({length:4},()=>({edges:0,nonedges:0,people:new Set()}));
+   let known=true;
+   for(let i=0;i<indices.length;i++)for(let j=i+1;j<indices.length;j++){
+     const a=indices[i],b=indices[j],y=source.adjacency[variant][a][b],building=source.same_building[a][b],discipline=source.same_discipline[a][b];
+     if(![0,1].includes(y)||![0,1].includes(building)||![0,1].includes(discipline)){known=false;continue;}
+     const cell=cells[2*building+(1-discipline)];cell.people.add(a);cell.people.add(b);
+     if(y){edges++;cell.edges++;}else cell.nonedges++;
+   }
+   return {edges,known,h02Support:known&&cells.every(c=>c.edges>=3&&c.nonedges>=3&&c.people.size>=3)};
+ }
  const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
- const exact=(v,allowed)=>obj(v)&&Object.keys(v).every(k=>allowed.includes(k));
+ const exact=(v,allowed)=>obj(v)&&Object.keys(v).length===allowed.length&&Object.keys(v).every(k=>allowed.includes(k));
  function validateResult(r,expected,source){
    const fail=()=>{throw Error("Ergebnisdatei ist nicht kompatibel oder gehört nicht zum aktuellen Forschungsdatenstand.");};
    if(!exact(r,["schema_version","method_version","input_sha256","scope","seed","persons","source_persons","excluded_persons","distance_basis","presence_policy","presence_correlation","runs","packages","review_required"])||r.schema_version!==SCHEMA||r.method_version!==VERSION||r.input_sha256!==expected||r.seed!==SEED||r.review_required!==true)fail();
    if(!["full","distance_only"].includes(r.scope)||r.distance_basis!==source.distance_basis||r.scope==="full"&&source.distance_basis!=="validated_walk"||r.source_persons!==source.person_codes.length||!Number.isInteger(r.persons)||r.persons<3||r.persons>r.source_persons||r.excluded_persons!==r.source_persons-r.persons)fail();
-   if(!["included","omitted_correlation"].includes(r.presence_policy)||!(r.presence_correlation===null||finite(r.presence_correlation)&&Math.abs(r.presence_correlation)<=1)||r.scope==="full"&&!finite(r.presence_correlation)||r.presence_policy==="omitted_correlation"&&!(r.presence_correlation>.7))fail();
+   if(r.persons!==completeIndices(source).length||r.persons<6)fail();
+   if(!["included","omitted_correlation"].includes(r.presence_policy)||!(r.presence_correlation===null||finite(r.presence_correlation)&&Math.abs(r.presence_correlation)<=1)||r.scope==="full"&&(!finite(r.presence_correlation)||((r.presence_correlation>.7)!==(r.presence_policy==="omitted_correlation")))||r.scope==="distance_only"&&(r.presence_correlation!==null||r.presence_policy!=="included"))fail();
    if(!exact(r.packages,["R","ergm","sna","network","igraph","coda"])||Object.values(r.packages).some(v=>typeof v!=="string"||v.length>60)||!Array.isArray(r.runs)||r.runs.length!==3||new Set(r.runs.map(x=>x.variant)).size!==3)fail();
    const terms=Object.keys(termNames),diagKeys=Object.keys(metrics);
    for(const run of r.runs){
      if(!exact(run,["variant","status","edges","possible_pairs","ergm","mrqap","gof","conditional_effects","diagnostics"])||!VARIANTS.includes(run.variant)||!["estimated","blocked","failed"].includes(run.status)||run.possible_pairs!==r.persons*(r.persons-1)/2||!Number.isInteger(run.edges)||run.edges<0||run.edges>run.possible_pairs)fail();
      if(!exact(run.diagnostics,["code","min_ess","warnings","aic","bic","h02_support"])||!["review_required","insufficient_support","rank_deficient","fit_failed","gof_failed","mrqap_failed"].includes(run.diagnostics.code)||!(run.diagnostics.min_ess===null||finite(run.diagnostics.min_ess)&&run.diagnostics.min_ess>=0)||!Number.isInteger(run.diagnostics.warnings)||run.diagnostics.warnings<0||typeof run.diagnostics.h02_support!=="boolean")fail();
      for(const k of ["aic","bic"])if(!(run.diagnostics[k]===null||finite(run.diagnostics[k])))fail();
+     const ctx=supportContext(source,run.variant);if(!ctx.known||run.edges!==ctx.edges||run.diagnostics.h02_support!==ctx.h02Support)fail();
      if(run.status!=="estimated"){if(run.ergm!==null||run.mrqap!==null||run.gof!==null||run.conditional_effects!==null)fail();continue;}
      if(run.diagnostics.code!=="review_required"||!run.diagnostics.h02_support)fail();
      if(!Array.isArray(run.ergm)||!Array.isArray(run.mrqap)||!run.ergm.length||!run.mrqap.length)fail();
@@ -73,8 +87,7 @@ function createModelWorkspace(){
      const result=local.hash===hash&&hash?local.result:null,run=result?.runs.find(r=>r.variant===local.variant),available=run?.status==="estimated";
      let html="";
      if(local.tab==="readiness"){
-       const validAttr=a=>typeof a==="string"&&a.trim().length>0;
-       const eligible=source.attributes.filter(a=>validAttr(a.discipline_key)&&validAttr(a.status_group)&&validAttr(a.building)&&Number.isInteger(a.presence_day_count)).length;
+       const eligible=completeIndices(source).length;
        html=panel("Modellgrundlage","Binäre ungerichtete Beziehungen; H01 und H02. H03 bleibt deskriptiv.",`<div class="v2-metric-list">${row("Vollständiges Netz",num(n)+" Personen / "+num(p)+" Paare")}${row("Personenattribute vollständig",eligible>=3&&(n-eligible===0||n-eligible>=3)?num(eligible):"–")}${row("Distanzbasis",full?"Validierte Fußwege":"Importierte Büro-Modelldistanzen")}${row("Wegeüberschneidung",full?"Freigegeben":"Nicht aktiviert")}${row("Vollständiges H01-Modell",full?"Datengrundlage vorhanden; R-Prüfung erforderlich":"Gesperrt")}${row("R-Ergebnis",result?"Datei geladen · fachliche Prüfung erforderlich":"Nicht geladen")}</div>${note("Fehlende Personenattribute: vorgeschlagene vollständige Teilpopulation als induziertes Netz, keine Nullsetzung unbekannter Dyaden. R prüft Rang und Zellbesetzung vor der Schätzung. Keine automatische Auswahl nach Signifikanz.")}${note("Bis zur Freigabe der Wege kann nur ein ausdrücklich vorläufiges Distanzmodell ohne Überschneidung gerechnet werden.",!full)}`)+panel("Festgelegte Methodik","E8–E14",`<div class="v2-metric-list">${row("Hauptmodell","ERGM · edges + gwdegree + gwesp")}${row("Dämpfung","0,5 fest")}${row("Kontrollmodell","MRQAP · OLS / QAP-SPP")}${row("Permutationen / Seed","1.000 / "+SEED)}${row("Modellgüte","100 simulierte Netze")}${row("Robustheit","Und-Regel und ohne reine SV")}</div>${note("MRQAP als lineares Kontrollmodell für die binäre Zielgröße; keine Odds-Ratios für OLS. Ergebnisse beider Modelle getrennt berichten. Abweichungen prüfen, nicht das günstigere Modell auswählen.")}`);
      }else if(local.tab==="import"){
        html=panel("Geschützter R-Ergebnisimport","Nur aggregierte JSON-Ergebnisse. Keine Rohdatenübertragung.",`<div class="v2-metric-list">${row("Datenfingerabdruck",hash?"SHA-256 berechnet":"Wird berechnet / nicht verfügbar")}${row("Ergebnisstatus",result?"Passende Datei geladen":"Keine Datei geladen")}</div><label class="v2-field"><span>R-Ergebnisdatei (.json, maximal 1 MB)</span><input type="file" data-model-file accept=".json,application/json" ${hash?"":"disabled"}></label><div class="v2-filter-actions" style="margin-top:12px"><button class="btn btn-light" type="button" data-model-clear ${result?"":"disabled"}>Ergebnis entfernen</button></div><p data-model-feedback role="status" class="v2-note">${esc(local.feedback||"Ergebnis wird ausschließlich im Speicher der angemeldeten Sitzung gehalten.")}</p>${note("Die Datei muss den exakten SHA-256-Fingerabdruck des aktuellen AP06-Eingabestands und die Methodenversion enthalten. Keine Speicherung in Browser-Storage, kein Upload zu GitHub oder Supabase. Der Forschungsdatenexport wird separat in AP07 freigegeben.")}`);
@@ -87,7 +100,7 @@ function createModelWorkspace(){
        html=panel(isErgm?"ERGM · Hauptmodell":"MRQAP · Kontrollmodell",isErgm?"Log-Odds-Koeffizienten, Wald-Intervalle; nicht kausal.":"OLS-Koeffizienten mit QAP-SPP-Permutationstest, binäre Zielgröße als lineares Kontrollmodell.",variantControl()+(available?table(isErgm?"ERGM-Koeffizienten":"MRQAP-Koeffizienten",isErgm?["Term","β","SE","95 % unten","95 % oben","p"]:["Term","β","p (Permutation)","Permutationen"],(isErgm?run.ergm:run.mrqap).map(x=>[termNames[x.term],num(x.estimate,3),...(isErgm?[num(x.se,3),num(x.low,3),num(x.high,3),num(x.p,4)]:[num(x.p,4),num(x.permutations)])])):status()));
        if(isErgm&&available)html+=panel("H02 / H01 · Bedingte marginale Effekte","Durchschnittliche Kontraste bedingter Kantenwahrscheinlichkeiten bei festgehaltenen übrigen Kanten; keine unbedingten Netzwerkwahrscheinlichkeiten.",table("Bedingte Effekte",["Kontrast","Prozentpunkte"],Object.entries(run.conditional_effects).map(([k,v])=>[{building_internal:"Gebäude · fachgleich",building_external:"Gebäude · fachfremd",building_second:"Gebäude · zweite Differenz",overlap_internal:"100 m zusätzlich · fachgleich",overlap_external:"100 m zusätzlich · fachfremd",overlap_second:"Wege · zweite Differenz"}[k],num(100*v,2)]))+note("Punktschätzungen; Unsicherheitsprüfung und beobachteter Wertebereich separat im R-Arbeitsprotokoll prüfen."));
      }
-     if(result)html=note((result.scope==="distance_only"?"Vorläufiges Distanzmodell ohne Wegeüberschneidung. ":"")+"Importierte Modellschätzungen: "+num(result.persons)+" Personen; keine automatische Hypothesenentscheidung. Fachliche Prüfung erforderlich.",true)+html;
+     if(result)html=note((result.scope==="distance_only"?"Vorläufiges Distanzmodell ohne Wegeüberschneidung. ":"")+"Importierte Ergebnisdatei: "+(result.excluded_persons===0||result.excluded_persons>=3?num(result.persons)+" Personen; ":"Populationsgröße nicht separat ausgewiesen; ")+"keine automatische Hypothesenentscheidung. Fachliche Prüfung erforderlich.",true)+html;
      if(run&&!available&&["ergm","mrqap","gof"].includes(local.tab))html+=note("Laufstatus: "+({blocked:"Fachliche / statistische Voraussetzungen nicht erfüllt",failed:"Schätzung oder Diagnostik fehlgeschlagen"}[run.status]||"Nicht verfügbar")+".",true);
      content.innerHTML=html;
    }
@@ -107,7 +120,7 @@ function createModelWorkspace(){
    render();
    fingerprint(source).then(v=>{if(!scope.isConnected)return;hash=v;if(local.hash!==v){local.result=null;local.hash=v;local.feedback="";}render();}).catch(()=>{if(scope.isConnected){local.feedback="Datenfingerabdruck nicht verfügbar; Import gesperrt.";render();}});
  }
- return Object.freeze({VERSION,input,fingerprint,validateResult,mount});
+ return Object.freeze({VERSION,input,fingerprint,validateResult,completeIndices,supportContext,mount});
 }
 const api=createModelWorkspace();if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTAnalyticsModels=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
