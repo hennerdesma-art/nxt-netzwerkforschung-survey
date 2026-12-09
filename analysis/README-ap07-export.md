@@ -1,0 +1,26 @@
+# NXT | AP07 Data Quality, Privacy & Export
+
+## Research scope and security
+Quality and exports use the full completed-interview population, not exploratory filters. Existing AP01 definitions, source records and the imported office-distance matrix are unchanged. Only authenticated active administrators may use the download UI (conservative AP07 implementation; current active team members are admins). Each download requires a local-use acknowledgment, verifies the current authenticated user and current membership/role, reloads all protected views, compares the full source snapshot with the displayed one, and verifies the user and role again immediately before downloading. Changed data, revoked membership, missing admin role and structural inconsistencies fail closed. Authenticated read access to existing V1 and V2 remains unchanged; the client download gate is not a new server-side ACL on data an authorized member can already read. No new database permissions, tables, writes, server storage, logging of research content or upload endpoints. No data are published in GitHub or embedded in static assets. Browser downloads leave the protected app; protect them in the approved research environment. Acknowledgment is not a substitute for organizational approval or retention rules. Pseudonymization is not anonymity, and combined network patterns and covariates can be identifying.
+
+## Data quality
+Validate unique P-coded persons, complete unordered dyads, ties against directional nominations, known location and discipline equality, presence and age coding, person references and distance classes. Report missing values, B6 conflicts and unresolved destinations separately. Unknown values never become zero; B3 missing does not remove a binary edge. Provisional D02 minimum 3 and complementary suppression with distinct-person support in aggregate coverage counts; not an anonymity guarantee. Quality remains separate from the distance matrix. The scientific routing model and complete H01 remain blocked pending actual validated segments, target mapping and exact provenance.
+
+## Available files
+- NXT_AP06_models_input.json: byte-for-byte JSON.stringify(NXTAnalyticsModels.input(data,engine)), OR/AND/without pure SV, distance basis and covariates.
+- NXT_K18_clusters_input.json: byte-for-byte JSON.stringify(NXTAnalyticsModels.clusterInput(data,engine)), OR/mean binary and B3 matrices.
+- NXT_persons_coded.csv, NXT_dyads.csv, NXT_presence.csv: structured analysis dataset (not full raw interviews); all persons, every unordered dyad including noncontacts, each weekday. Nomination direction is adjusted if sorting pair labels. Missing is blank, Booleans 0/1. Only whitelisted categorical fields; no raw names, emails, room numbers, location strings, free text, UUIDs, mappings or interview documents. Age codes use existing 1–5. Fxx fine discipline codes retain individual Sonstiges categories; Gxx coarse categories, Sxx status, Bxx building. Category codes are deterministic within a data snapshot, not longitudinal codes or an identifying key. P-codes remain stable. For R, only needed model attributes are included (K18 fewer attributes than AP06).
+- NXT_adjacency_or.csv, NXT_frequency_mean.csv, NXT_distance_m.csv: symmetric matrices, common P-code order, diagonal zero; B3 blank for unknown or nonedge; use adjacency to distinguish. Distances are original imported model meters, no quality suffixes.
+- NXT_quality_aggregate.csv: suppressed coverage report.
+- NXT_export_manifest.json: schema, scope, source method versions, distance date and quartiles, code descriptions and SHA-256 for nine exact files. Not a signed scientific approval.
+- CSV uses UTF-8 BOM, comma delimiter, decimal dot, CRLF. R: read.csv(path, fileEncoding="UTF-8-BOM", na.strings=""). Excel: Data > From Text/CSV, select UTF-8, comma and appropriate decimal locale. CSV formula-like text guarded. No XLSX generation or third-party export service.
+
+## R workflow
+Download exact JSON, do not edit or pretty print it. Run from approved local repository:
+```sh
+Rscript analysis/ap06-models.R NXT_AP06_models_input.json NXT_AP06_models_result.json distance_only
+Rscript analysis/k18-clusters.R NXT_K18_clusters_input.json NXT_K18_clusters_result.json
+```
+Only use full scope after validated walking distances/overlap and method approval. Main H02 may be blocked by insufficient support; do not choose a different model after seeing results. Import via Statistical Models > Ergebnisimport or Louvain. Exact fingerprint checked against current dataset. Results are session-only. Codes and minimized input replace the previous AP06 developmental hash format; re-export if older input files exist. The ERGM numerical solver now uses a more conservative maximum step and confidence termination; convergence still requires scientific review, with no MPLE substitute if MCMLE fails. No real-data model estimated during implementation. Optional E14 models, final disclosure-control policy, complete original interview export and approved publication release remain separate.
+
+Tests: synthetic Node and browser tests include real download bytes, hash parity, all dyads, role/member checks, data quality suppression, raw identifier rejection, missing values, manifest and responsive UI. R tests are synthetic only.
