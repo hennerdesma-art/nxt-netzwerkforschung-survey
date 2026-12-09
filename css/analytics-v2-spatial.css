@@ -1,0 +1,29 @@
+/* AP04 | Spatial network. Isolated styles for V2 only. */
+.nxt-v2 .spatial-section{min-width:0;margin-bottom:15px}
+.nxt-v2 .v2-grid .spatial-section{margin-bottom:0}
+.nxt-v2 .spatial-map-frame{position:relative;overflow:hidden;border:1px solid #d5e5e6;border-radius:14px;background:#edf5f5}
+.nxt-v2 .spatial-map-frame svg{width:100%;height:auto;max-height:680px;display:block;aspect-ratio:1000/563;touch-action:pan-y;user-select:none;outline-offset:-3px}
+.nxt-v2 .spatial-map-frame svg.spatial-pannable{touch-action:none;cursor:grab}
+.nxt-v2 .spatial-building-pin{cursor:pointer;outline:none}
+.nxt-v2 .spatial-building-pin:focus-visible circle{stroke:#172f39;stroke-width:4}
+.nxt-v2 .spatial-building-pin text{pointer-events:none}
+.nxt-v2 .spatial-place-pin text{font-size:11px;fill:#223e49;font-weight:650;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.nxt-v2 .spatial-link{pointer-events:none}
+.nxt-v2 .spatial-matrix-wrap{--cell:48px}
+.nxt-v2 .spatial-matrix-wrap.compact{--cell:36px}
+.nxt-v2 .spatial-matrix-wrap.large{--cell:64px}
+.nxt-v2 .spatial-matrix td.known{color:#25434c;font-weight:650;background:#f8fbfb}
+.nxt-v2 .spatial-matrix td.known[data-distance-class="1"]{background:#00777e;color:#fff}
+.nxt-v2 .spatial-matrix td.known[data-distance-class="2"]{background:#77c6c2;color:#103e43}
+.nxt-v2 .spatial-matrix td.known[data-distance-class="3"]{background:#c9e6e3;color:#00595f}
+.nxt-v2 .spatial-matrix td.known[data-distance-class="4"]{background:#edf5f5;color:#36505b}
+.nxt-v2 .spatial-route-result{background:#edf7f6;border:1px solid #cfe7e4;padding:17px;border-radius:12px;display:grid;gap:8px;margin:12px 0 16px}
+.nxt-v2 .spatial-route-result span{font-size:12px;font-weight:650;color:#38525b}
+.nxt-v2 .spatial-route-result strong{font-size:32px;line-height:1.2;color:#00666d;font-variant-numeric:tabular-nums}
+.nxt-v2 .spatial-route-result small{font-size:12px;color:#425d66;line-height:1.5;overflow-wrap:anywhere}
+.nxt-v2 .spatial-route-active th,.nxt-v2 .spatial-route-active td{background:#e2f4f3;color:#00595f}
+.nxt-v2 .spatial-limitations{color:#536b73;font-size:12px;line-height:1.6;margin:13px 0 0;padding-left:19px}
+.nxt-v2 .spatial-limitations li{margin:5px 0}
+.nxt-v2 .spatial-section .v2-table th{vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+.nxt-v2 .spatial-section .v2-metric-row strong{max-width:70%;overflow-wrap:anywhere}
+@media(max-width:540px){.nxt-v2 .spatial-map-frame svg{min-height:180px}.nxt-v2 .spatial-route-result strong{font-size:27px}.nxt-v2 .spatial-matrix-wrap{max-height:420px}}
