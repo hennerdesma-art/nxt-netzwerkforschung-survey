@@ -54,6 +54,4 @@
 .nxt-v3 .v3-building-toggle input{width:17px;height:17px;flex:none;accent-color:#008b92;cursor:pointer}
 .nxt-v3 .v3-building-toggle:focus-within{outline:2px solid #0072b2;outline-offset:2px}
 .nxt-v3 .v3-building-toggle:has(input:checked){background:#e8f6f5;border-color:#008b92}
-.nxt-v3 .v3-building-cluster-label{font-size:14px;font-weight:800;fill:#223e48;stroke:#f6fafb;stroke-width:4;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
-.nxt-v3 .v3-building-cluster-region{pointer-events:none}
 .nxt-v3 .social-graph.social-expanded .v3-building-toggle{width:100%;min-height:36px;padding:6px 9px}
