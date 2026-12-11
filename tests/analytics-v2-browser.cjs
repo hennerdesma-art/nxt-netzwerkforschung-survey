@@ -151,7 +151,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'[data-kpi="K2"]','6');
     await p.locator('[data-action="reset"]').first().click();
     await p.locator('[data-multi="ageGroups"] summary').click();
-    await p.locator('[data-multi="ageGroups"] label').filter({hasText:/^1$/}).locator('input').check();
+    await p.locator('[data-multi="ageGroups"] label').filter({hasText:V3?/^Altersgruppe 1$/:/^1$/}).locator('input').check();
     await p.getByRole('heading',{name:'Keine ausreichend große Auswertungsgruppe'}).waitFor();
     assert.equal(await p.locator('[data-kpi]').count(),0,'Small cohort suppressed');
     await p.locator('[data-mode="standard"]').click();
