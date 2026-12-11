@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const cam=require('../js/analytics-v3-camera.js');
+const base=new Map([['A',[.5,0,0]],['B',[-.5,0,0]]]);
+const one=cam.spread(base,1),two=cam.spread(base,2),v={w:900,h:560},c={target:[0,0,0],yaw:0,pitch:0,distance:3.7};
+const p=cam.project(one.get('A'),c,v),q=cam.project(two.get('A'),c,v);
+assert.ok(Math.abs((q.x-450)-2*(p.x-450))<1e-8);assert.equal(p.s,q.s);
+assert.deepEqual(base.get('A'),[.5,0,0]);
+const pos=[2,1,-1],f=cam.project(pos,{...c,target:pos,distance:1.2,yaw:1,pitch:.7},v);
+assert.equal(f.x,450);assert.equal(f.y,280);assert.equal(f.visible,true);
+assert.equal(cam.project([0,0,4],c,v).visible,false);
+const collision=cam.spread(new Map([['A',[0,0,0]],['B',[0,0,0]]]),.5);
+assert.ok(Math.hypot(...collision.get('A').map((x,i)=>x-collision.get('B')[i]))>=.11999);
+const t=cam.pan([0,0,0],0,0,30,20,3.7,v);
+assert.ok(Math.abs(cam.project([0,0,0],{...c,target:t},v).x-480)<1e-8);
+console.log('V3 AP04 camera passed: independent world spacing, collision separation, perspective, clipping, target center and pan.');
