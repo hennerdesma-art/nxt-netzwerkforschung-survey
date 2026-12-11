@@ -244,6 +244,7 @@
     root.querySelectorAll("[data-route]").forEach(el=>{if(el.dataset.route===p[0])el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
   }
   function fieldHtml(f){
+    f={...f,help:win.NXTAnalyticsGlossary?.filterHelp[f.key]||f.help};
     const val=state.filters[f.key],displayValue=val??f.default??"",choices=actualChoices(f),isPending=pending(f);
     if(isPending)return `<div class="v2-field"><label for="v2-${f.key}">${esc(f.label)}</label><select id="v2-${f.key}" disabled><option>Wegenetz ausstehend</option></select><small>${esc(f.help||"")}</small></div>`;
     if(f.type==="multi"){
@@ -289,7 +290,7 @@
   function safePercent(n,d,value){return allowedRate(n,d)?pct(value):"–";}
   function support(rows){return new Set(rows.flatMap(r=>[r.person_a_id,r.person_b_id])).size;}
   function kpi(id,title,value,desc,ico){
-    return `<article class="panel v2-kpi"><div class="v2-kpi-top"><span><span class="v2-kpi-id">${esc(id)}</span><br>${esc(title)}</span>${icon(ico)}</div><strong data-kpi="${esc(id)}">${esc(value)}</strong><small>${esc(desc)}</small></article>`;
+    return `<article class="panel v2-kpi"><div class="v2-kpi-top"><span><span class="v2-kpi-id">${esc(id)}</span><br>${esc(title)}</span>${icon(ico)}</div><strong data-kpi="${esc(id)}">${esc(value)}</strong><small>${esc(desc)}</small>${win.NXTAnalyticsGlossary?.detail(id)||""}</article>`;
   }
   function bar(label,n,total,kind){
     return `<div><div class="v2-bar-label"><span>${esc(label)}</span><strong>${num(n)} · ${pct(total?n/total:null)}</strong></div><div class="v2-track" aria-hidden="true"><span class="v2-fill ${kind||""}" style="width:${total?Math.max(0,Math.min(100,n/total*100)):0}%"></span></div></div>`;
@@ -348,7 +349,7 @@
       const a=engine.analyze(state.data,p[0]==="models"?{permutations:false}:{...analysisOptions(),permutations:p[0]==="social"});
       if(p[0]==="social"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSocial?.mount)throw Error("Social analytics module missing");
-        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,state.mode==="standard"?state.modelPrefs.clusterResult:null);
+        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,state.mode==="standard"?state.modelPrefs.clusterResult:null,state.data,engine);
       }else if(p[0]==="spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSpatial?.mount)throw Error("Spatial analytics module missing");
         win.NXTAnalyticsSpatial.mount(host,a,state.data,win.NXTCampusData,state.spatialPrefs);
