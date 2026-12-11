@@ -42,15 +42,15 @@
   const currentPage=()=>pages.find(p=>p[0]===win.location.hash.slice(1))||pages[0];
   const options=a=>a.map(v=>Array.isArray(v)?v:[v,v==null?"Unbekannt":String(v)]);
   const buildingOptions=options([["5","Gebäude 5"],["16","Gebäude 16"],["17","Gebäude 17"],["21","Gebäude 21"],["D (Alice-Salomon-Haus)","Gebäude D"],[null,"Unbekannt"]]);
-  const disciplineOptions=options(["Produktion & Digitalisierung","Logistik & Operations","Betriebswirtschaft & Management","Mathematik & Data Science","Soziale Arbeit","Werk150 & Labore","Sonstiges",null]);
-  const statusOptions=options(["Professor:in","Wissenschaftliche:r Mitarbeiter:in","Technische:r Mitarbeiter:in","Fakultätsmitarbeiter:in",null]);
+  const disciplineOptions=options([...Array.from({length:7},(_,i)=>"Fachgruppe 0"+(i+1)),null]);
+  const statusOptions=options([...Array.from({length:4},(_,i)=>"Statusgruppe 0"+(i+1)),null]);
   const dayOptions=options([["Mo","Montag"],["Di","Dienstag"],["Mi","Mittwoch"],["Do","Donnerstag"],["Fr","Freitag"]]);
   const defs=[
     {title:"Population",fields:[
       {key:"buildings",label:"Gebäude",type:"multi",choices:buildingOptions,help:"Beide Personen eines Paares müssen zur Auswahl gehören."},
       {key:"disciplines",label:"Fachgruppe",type:"multi",choices:disciplineOptions},
       {key:"statusGroups",label:"Statusgruppe",type:"multi",choices:statusOptions},
-      {key:"ageGroups",label:"Altersgruppe",type:"multi",choices:options([1,2,3,4,5,null])},
+      {key:"ageGroups",label:"Altersgruppe",type:"multi",choices:options([[1,"Altersgruppe 1"],[2,"Altersgruppe 2"],[3,"Altersgruppe 3"],[4,"Altersgruppe 4"],[5,"Altersgruppe 5"],null])},
       {key:"floors",label:"Etage",type:"multi",choices:options(["UG","UG1","EG","OG1","OG2",null])},
       {key:"presenceDay",label:"Präsenz am Wochentag",type:"single",choices:dayOptions},
       {key:"encounterPlaces",label:"Begegnungsort (C8)",type:"multi",choices:[],help:"Nur aufgelöste Orte mit mindestens drei unterschiedlichen Nennenden."}
