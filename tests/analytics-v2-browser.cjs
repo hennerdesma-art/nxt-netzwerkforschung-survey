@@ -197,6 +197,27 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await p.locator('[data-spatial-map]').getAttribute('viewBox'),beforeZoom);
     await p.locator('[data-spatial-building="16"]').click();
     await p.getByRole('heading',{name:'Gebäudedetails · 16'}).waitFor();
+    if(V3){
+      assert.equal(await p.locator('[data-spatial-site]').count(),11);
+      await p.locator('[data-spatial-site="site-6"]').click();
+      await p.getByRole('heading',{name:'Campus Route & Encounter Explorer'}).waitFor();
+      assert.equal(await p.locator('[data-campus-site]').count(),11);
+      assert.match(await p.locator('.v3-campus-detail').innerText(),/Nutzende \(C7\)/);
+      assert.match(await p.locator('.v3-campus-detail').innerText(),/Wege gesperrt/);
+      assert.equal(await p.locator('[data-campus-route]').count(),0);
+      await p.locator('[data-campus-site="site-10"]').click();
+      assert.match(await p.locator('.v3-campus-detail').innerText(),/Nicht punktgenau zuordenbar/);
+      await p.locator('[data-campus-control="mode"]').selectOption('person');
+      await p.locator('[data-campus-control="person"]').selectOption('P001');
+      assert.match(await p.locator('.v3-campus-detail').innerText(),/P001/);
+      await p.locator('[data-campus-control="mode"]').selectOption('group');
+      await p.locator('[data-campus-control="groupValue"]').selectOption('16');
+      assert.match(await p.locator('.v3-campus-detail').innerText(),/Gruppe · 16/);
+      await p.locator('[data-campus-action="fullscreen"]').click();
+      await p.locator('.v3-campus-expanded[role="dialog"]').waitFor();
+      await p.keyboard.press('Escape');
+      assert.equal(await p.locator('.v3-campus-expanded').count(),0);
+    }
     await p.locator('[data-spatial-tab="distance"]').click();
     await p.locator('[data-spatial-matrix]').waitFor();
     assert.equal(await p.locator('[data-spatial-matrix] td.known').count(),56);
