@@ -96,7 +96,7 @@
     }
     return f.choices||[];
   }
-  function pending(f){return f.pending&&!state.data?.pairs?.some(p=>p.path_overlap_class!=null);}
+  function pending(f){return f.pending&&(!state.data||!win.NXTAnalyticsSocio.overlapReadiness(state.data).ready);}
   function activeEntries(){return Object.entries(state.filters).filter(([k,v])=>v!==undefined&&(!Array.isArray(v)||v.length>0));}
   function selectedNames(f,value){return (Array.isArray(value)?value:[value]).map(v=>actualChoices(f).find(([x])=>x===v)?.[1]??String(v??"Unbekannt"));}
   function activeCount(){return activeEntries().length;}
@@ -159,6 +159,7 @@
       const data=await engine.load(state.db);
       if(generation!==state.generation)return;
       data.routing=win.NXTAnalyticsSpatial?.loadModels?await win.NXTAnalyticsSpatial.loadModels(state.db):{models:[],error:true};
+      win.NXTAnalyticsScience.gateOverlap(data,win.NXTAnalyticsSocio);
       if(generation!==state.generation)return;
       const after=await checkMember();
       if(generation!==state.generation)return;
@@ -186,6 +187,7 @@
     if(identityOnly)return snapshot;
     const fresh=await engine.load(state.db);
     fresh.routing=await win.NXTAnalyticsSpatial.loadModels(state.db);
+    win.NXTAnalyticsScience.gateOverlap(fresh,win.NXTAnalyticsSocio);
     await verify();
     // Reject a changed source, including interview revisions and routing state.
     if(JSON.stringify(fresh)!==JSON.stringify(snapshot))throw Error("Research snapshot changed; refresh required");
@@ -359,6 +361,7 @@
       }else if(p[0]==="models"){
         if(!win.NXTAnalyticsModels?.mount)throw Error("Statistical model module missing");
         win.NXTAnalyticsModels.mount(host,state.data,engine,state.modelPrefs,state.mode);
+        host.insertAdjacentHTML("afterbegin",win.NXTAnalyticsScience.statusHtml(state.data,engine,win.NXTAnalyticsSocio));
       }else if(!["overview","social","spatial","socio-spatial","hypotheses","models"].includes(p[0])){
         host.innerHTML=`<section class="panel v2-panel"><div class="eyebrow">${p[1]} | In Vorbereitung</div><h2>${esc(p[2])}</h2><p class="v2-panel-desc">Navigation und globale Filter sind eingerichtet. Die fachliche Detailansicht folgt im zugehörigen Arbeitspaket; es werden keine vorgetäuschten Ergebnisse angezeigt.</p>${cohortAllowed(a)?`<p class="v2-note">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare. Die Auswahl bleibt beim Wechsel der Analysebereiche erhalten.</p>`:suppressNote()}<div class="v2-plans">${plan[p[0]].map(([label,desc])=>`<article class="v2-plan"><h3>${esc(label)}</h3><p>${esc(desc)}</p></article>`).join("")}</div><p class="v2-footer"><a class="text-link" href="#overview">Zur funktionsfähigen Executive Overview</a></p></section>`;
       }else if(!cohortAllowed(a)){
