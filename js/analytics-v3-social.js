@@ -364,7 +364,14 @@ function createSocialAnalytics(){
         if(!svg?.isConnected||!groupMotion){groupFrame=0;groupMotion=null;return;}
         const t=Math.max(0,Math.min(1,(now-start)/duration)),q=t*t*(3-2*t);
         if(t===1){finishGrouping();updateGraph(false);return;}
-        const next=new Map([...to].map(([id,b])=>{const a=from.get(id)||b;return [id,a.map((v,i)=>v+(b[i]-v)*q)];}));
+        const next=new Map([...to].map(([id,b])=>{
+          const a=from.get(id)||b;
+          if(local.layout==="circle"){
+            const angle=Math.atan2(a[1],a[0]),end=Math.atan2(b[1],b[0]),delta=Math.atan2(Math.sin(end-angle),Math.cos(end-angle)),r=Math.hypot(b[0],b[1]);
+            return [id,[r*Math.cos(angle+delta*q),r*Math.sin(angle+delta*q),0]];
+          }
+          return [id,a.map((v,i)=>v+(b[i]-v)*q)];
+        }));
         moveGroupedWorld(next);updateGraph(false);groupFrame=win.requestAnimationFrame(step);
       }
       groupFrame=win.requestAnimationFrame(step);
