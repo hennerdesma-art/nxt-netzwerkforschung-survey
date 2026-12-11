@@ -26,34 +26,48 @@ const mask=social.groupPalette([...persons,{person_id:'new',building:'unknown'}]
 assert.equal(mask.labels.get('new').shape,'cross');
 console.log('V3 AP03 visual system passed: fixed palette, text contrast, equal-area shapes, stable category codes and redundant legend.');
 
-const sample=[['16',16],['17',5],['21',10],['D (Alice-Salomon-Haus)',5]].flatMap(([building,n],i)=>Array.from({length:n},(_,j)=>({person_id:'P'+i+'-'+j,person_code:'P'+i+'-'+j,building})));
-const original=JSON.stringify(sample);
-for(const mode of ['circle','force','3d']){
- const positions=social.buildingLayout(sample,mode),reverse=social.buildingLayout(sample.slice().reverse(),mode);
- assert.equal(positions.size,sample.length);
- const palette=social.groupPalette(sample,'building'),centers=new Map();
- for(const group of palette.groups){
-   const points=sample.filter(p=>palette.labels.get(p.person_id).key===group.key).map(p=>positions.get(p.person_id));
-   const center=[0,1,2].map(i=>points.reduce((s,p)=>s+p[i],0)/points.length);
-   centers.set(group.key,{center,radius:Math.max(...points.map(p=>Math.hypot(...p.map((v,i)=>v-center[i]))))});
+// Deliberately interleave the codes to ensure the circle actually reorders.
+const sample=Array.from({length:36},(_,i)=>({person_id:'P'+String(i+1).padStart(3,'0'),person_code:'P'+String(i+1).padStart(3,'0'),building:['16','17','21','D (Alice-Salomon-Haus)'][i%4]}));
+const links=sample.flatMap((p,i)=>sample.slice(i+1).filter((q,j)=>(i*7+j*3)%10<6).map(q=>({person_a_id:p.person_id,person_b_id:q.person_id})));
+const original=JSON.stringify({sample,links});
+const palette=social.groupPalette(sample,'building');
+const compare=(a,b)=>{for(const p of sample)assert.deepEqual(a.get(p.person_id),b.get(p.person_id));};
+const ring=social.buildingLayout(sample,'circle',links),freeRing=social.layout(sample,links,'circle');
+assert.deepEqual([...ring.values()],[...freeRing.values()],'Circle has exactly the original angular slots and radius');
+assert.notDeepEqual(ring.get('P002'),freeRing.get('P002'),'Interleaved nodes really reorder');
+const order=[...ring.keys()].map(id=>palette.labels.get(id).key);
+assert.equal(order.filter((k,i)=>i===0||k!==order[i-1]).length,4,'Each building forms one contiguous arc');
+const meanDistance=(positions,same)=>{
+ let sum=0,n=0;
+ for(let i=0;i<sample.length;i++)for(let j=i+1;j<sample.length;j++){
+  const p=sample[i],q=sample[j];if((p.building===q.building)!==same)continue;
+  const a=positions.get(p.person_id),b=positions.get(q.person_id);
+  sum+=Math.hypot(...a.map((v,k)=>v-b[k]));n++;
  }
+ return sum/n;
+};
+const freeForce=social.layout(sample,links,'force'),groupedForce=social.buildingLayout(sample,'force',links);
+assert.ok(meanDistance(groupedForce,true)<meanDistance(freeForce,true),'Force layout increases same-building proximity');
+assert.ok(meanDistance(groupedForce,true)<meanDistance(groupedForce,false),'Grouped force separates categories without region boxes');
+assert.ok([...groupedForce.values()].some(p=>Math.hypot(...p)<.8),'Force layout is not a ring');
+for(const mode of ['circle','force','3d']){
+ const positions=social.buildingLayout(sample,mode,links),reverse=social.buildingLayout(sample.slice().reverse(),mode,links.slice().reverse());
+ assert.equal(positions.size,sample.length);compare(positions,reverse);
  for(const p of sample){
-   assert.deepEqual(positions.get(p.person_id),reverse.get(p.person_id),'Deterministic grouping independent of input order');
    assert.ok(positions.get(p.person_id).every(Number.isFinite));
-   assert.ok(Math.hypot(...positions.get(p.person_id))<=.90000001);
+   assert.ok(Math.hypot(...positions.get(p.person_id))<=1.00000001);
    if(mode!=='3d')assert.equal(positions.get(p.person_id)[2],0);
  }
- const clusters=[...centers.values()];
- for(let i=0;i<clusters.length;i++)for(let j=i+1;j<clusters.length;j++){
-   const a=clusters[i],b=clusters[j];
-   assert.ok(Math.hypot(...a.center.map((v,k)=>v-b.center[k]))>a.radius+b.radius,'Building groups separated in world coordinates');
+ if(mode==='3d'){
+   assert.ok(meanDistance(positions,true)<meanDistance(positions,false));
+   assert.ok([...positions.values()].some(p=>Math.abs(p[2])>.01));
  }
 }
-assert.equal(JSON.stringify(sample),original,'Layout does not modify input');
+assert.equal(JSON.stringify({sample,links}),original,'Layout does not modify input');
 assert.equal(social.buildingLayout([], '3d').size,0);
 assert.deepEqual(social.buildingLayout([{person_id:'P001',person_code:'P001',building:'16'}],'3d').get('P001'),[0,0,0]);
 const withMissing=[...sample,{person_id:'mask1',person_code:'P99',building:'5'},{person_id:'mask2',person_code:'P100',building:null}];
 assert.equal(social.groupPalette(withMissing,'building').labels.get('mask1').key,'__masked__');
 const m=social.buildingLayout(withMissing,'3d');
 assert.ok(Math.hypot(...m.get('mask1').map((v,i)=>v-m.get('mask2')[i]))<.3,'Small and unknown groups share one masked cluster');
-console.log('V3 building clusters: deterministic separation, 2D and 3D, masked categories and source immutability verified.');
+console.log('V3 building grouping: original circle slots, contiguous arcs, force cohesion, 3D clusters, stable masking and unchanged graph.');
