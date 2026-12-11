@@ -27,6 +27,12 @@ function mockSupabase(){
     pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:false,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
   }
   const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_routing_models:[{version:'synthetic-draft',status:'draft',source_ref:'Synthetic gateway model',source_date:'2026-01-01',limitations:['No scientific activation'],graph:{unit:'m',complete:false,atomic_segments:false,nodes:[{id:'E16',label:'Test entrance A',kind:'entrance',building:'16'},{id:'B16',label:'Test bridge A',kind:'bridge_end',building:'16'},{id:'B17',label:'Test bridge B',kind:'bridge_end',building:'17'},{id:'E17',label:'Test entrance B',kind:'entrance',building:'17'}],edges:[{id:'access-a',a:'E16',b:'B16',length_m:10,kind:'access',atomic:false},{id:'bridge',a:'B16',b:'B17',length_m:20,kind:'bridge',atomic:false},{id:'access-b',a:'B17',b:'E17',length_m:30,kind:'access',atomic:false}]}}],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
+  // V3 fixture is independently minimized exactly like the server projection.
+  tables.analytics_v3_persons=persons.map((p,i)=>({...p,person_id:p.person_code,discipline:i<4?"Fachgruppe 05":"Fachgruppe 01",discipline_key:i<4?"Fachgruppe 05":"Fachgruppe 01",status_group:"Statusgruppe 01",room:"O"+String(i+1).padStart(4,"0")}));
+  tables.analytics_v3_pairs=pairs.map(p=>({...p,person_a_id:p.person_a_code,person_b_id:p.person_b_code}));
+  tables.analytics_v3_presence=[];
+  tables.analytics_v3_places=tables.analytics_v2_places.map(p=>({...p,person_id:p.person_code,room:null,place_key:"L0001"}));
+  tables.analytics_v3_distance_classes=tables.analytics_v2_distance_classes;
   const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
   window.__testRequests=[];
   window.supabase={createClient(){
@@ -80,11 +86,15 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.goto(base+route);
     await p.locator('#v2-login').waitFor();
     assert.equal(await p.locator('[data-kpi]').count(),0,'Unauthenticated view contains no KPI');
-    assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'No research requests before authorization');
+    assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')||x.startsWith('analytics_v3')).length),0,'No research requests before authorization');
     await p.locator('#v2-email').fill('test@example.invalid');
     await p.locator('#v2-password').fill('test-only');
     await p.locator('#v2-login button[type=submit]').click();
     await ready(p);
+    if(V3){
+      assert.ok(await p.evaluate(()=>window.__testRequests.includes('analytics_v3_persons')));
+      assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>['analytics_v2_persons','analytics_v2_pairs','analytics_v2_presence','analytics_v2_places','analytics_v2_distance_classes'].includes(x)).length),0,'V3 cannot request original V2 person/room fields');
+    }
     await text(p,'[data-kpi="N"]','8');
     await text(p,'[data-kpi="P"]','28');
     await text(p,'[data-kpi="K2"]','10');
@@ -111,7 +121,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.social-expanded[role="dialog"]').waitFor();
     await p.keyboard.press('Escape');
     assert.equal(await p.locator('.social-expanded').count(),0);
-    await p.locator('[data-social-control="focus"]').selectOption('synthetic-0');
+    await p.locator('[data-social-control="focus"]').selectOption(V3?'P001':'synthetic-0');
     assert.match(await p.locator('[data-social-focus]').innerText(),/P001/);
     await p.locator('[data-social-control="ties"]').selectOption('unknown');
     assert.equal(await p.locator('[data-edge-key]').count(),1,'Unknown B3 remains an unweighted edge');
@@ -372,7 +382,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     const denied=await context(browser,'inactive'),d=await denied.newPage();
     await d.goto(base+route);
     await d.getByRole('heading',{name:'Kein Zugriff'}).waitFor();
-    assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
+    assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')||x.startsWith('analytics_v3')).length),0,'Inactive member must not load analytics');
     assert.equal(await d.locator('[data-kpi]').count(),0);
     await denied.close();
     console.log('AP07 browser tests passed: AP01–AP06 regression, protected export consent, actual JSON/CSV downloads, exact R input fingerprint, manifest, membership revocation, mobile and shared authentication.');
