@@ -6,6 +6,7 @@ const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
 const repo=path.resolve(__dirname,'..');
+const V3=process.env.NXT_ANALYTICS_VERSION==='3';const route=V3?'analytics-v3/':'analytics/';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 const server=http.createServer((req,res)=>{
   let file=path.resolve(repo,'.'+new URL(req.url,'http://localhost').pathname);
@@ -76,7 +77,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
   try{
     const c=await context(browser),p=await c.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(String(e)));
-    await p.goto(base+'analytics/');
+    await p.goto(base+route);
     await p.locator('#v2-login').waitFor();
     assert.equal(await p.locator('[data-kpi]').count(),0,'Unauthenticated view contains no KPI');
     assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'No research requests before authorization');
@@ -355,12 +356,12 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('[data-mode="standard"]').click();
     // Existing V1 boots using the same synthetic session; link opens V2 in a new tab.
     const v1=await c.newPage();await v1.goto(base);
-    const link=v1.locator('a[href="./analytics/"]');
+    const link=v1.locator('a[href="./'+route+'"]');
     await link.waitFor({timeout:15000});
     assert.equal(await link.getAttribute('target'),'_blank');
     const popupPromise=v1.waitForEvent('popup');await link.click();
     const popup=await popupPromise;await ready(popup);await text(popup,'[data-kpi="K2"]','10');
-    assert.match(await popup.url(),/\/analytics\//);
+    assert.ok(popup.url().includes('/'+route));
     // Sign-out from another same-origin tab clears the protected UI.
     await v1.evaluate(()=>localStorage.removeItem('nxt-test-session'));
     await p.locator('#v2-login').waitFor({timeout:10000});
@@ -369,7 +370,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.deepEqual(errors,[]);
     await c.close();
     const denied=await context(browser,'inactive'),d=await denied.newPage();
-    await d.goto(base+'analytics/');
+    await d.goto(base+route);
     await d.getByRole('heading',{name:'Kein Zugriff'}).waitFor();
     assert.equal(await d.evaluate(()=>window.__testRequests.filter(x=>x.startsWith('analytics_v2')).length),0,'Inactive member must not load analytics');
     assert.equal(await d.locator('[data-kpi]').count(),0);
