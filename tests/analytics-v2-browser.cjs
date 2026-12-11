@@ -112,6 +112,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'#v2-heading','Social Network');
     assert.match(await p.locator('#v2-results').innerText(),/4 Personen/);
     await p.locator('[data-social-svg]').waitFor();
+    if(V3){assert.equal(await p.locator('[data-social-node="P001"] [data-shape]').getAttribute('fill'),'#009E73');assert.equal(await p.locator('[data-social-node="P001"] [data-shape]').getAttribute('data-shape'),'circle');}
     assert.equal(await p.locator('[data-social-node]').count(),4,'Filtered graph population');
     assert.equal(await p.locator('[data-edge-key]').count(),3,'Undirected edges drawn once');
     await p.locator('[data-social-control="layout"]').selectOption('3d');
@@ -167,6 +168,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'#v2-heading','Spatial Network');
     await p.locator('[data-spatial-map]').waitFor();
     assert.equal(await p.locator('[data-spatial-building]').count(),5);
+    if(V3){assert.equal(await p.locator('[data-spatial-building="21"] [data-shape]').getAttribute('fill'),'#E69F00');assert.equal(await p.locator('[data-spatial-building="21"] [data-shape]').getAttribute('data-shape'),'triangle');}
     const beforeZoom=await p.locator('[data-spatial-map]').getAttribute('viewBox');
     await p.locator('[data-spatial-action="zoom-in"]').click();
     assert.notEqual(await p.locator('[data-spatial-map]').getAttribute('viewBox'),beforeZoom);
