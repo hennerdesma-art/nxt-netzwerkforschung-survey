@@ -1,0 +1,55 @@
+name: Network Analytics V3 preflight
+on:
+  push:
+    branches: [network-analytics-v3]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: analytics-v3-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: V1 regression checks
+        run: |
+          node --check js/questionnaire.js
+          node --check js/app.js
+          node --check js/network-tools.js
+          node --check js/campus-data.js
+          node --check js/interview-pdf.js
+          node tests/questionnaire_pdf_final_smoke.cjs
+          node tests/i18n_smoke.cjs
+          node tests/interview_pdf_smoke.cjs
+      - name: AP01 engine checks
+        run: |
+          node --check js/analytics-v2.js
+          node --check js/analytics-v2-ui.js
+          node --check js/analytics-v3-ui.js
+          node tests/analytics-v2-smoke.js
+          node --check js/analytics-v2-social.js
+          node tests/analytics-v2-social-smoke.cjs
+          node --check js/analytics-v2-spatial.js
+          node tests/analytics-v2-spatial-smoke.cjs
+          node --check js/analytics-v2-socio.js
+          node tests/analytics-v2-socio-smoke.cjs
+          node --check js/analytics-v2-models.js
+          node tests/analytics-v2-models-smoke.cjs
+          node --check js/analytics-v2-quality.js
+          node tests/analytics-v2-quality-smoke.cjs
+      - name: Install pinned browser-test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: AP02 Chromium integration
+        run: |
+          node tests/analytics-v2-browser.cjs
+          NXT_ANALYTICS_VERSION=3 node tests/analytics-v2-browser.cjs
