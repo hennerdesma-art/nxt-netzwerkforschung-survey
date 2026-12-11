@@ -149,6 +149,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await p.locator('[data-edge-key]').count(),1,'Unknown B3 remains an unweighted edge');
     await p.locator('[data-social-tab="matrix"]').click();
     await p.locator('[data-social-matrix="binary"]').waitFor();
+    if(V3){await p.locator('[data-social-control="employeeGroup"]').selectOption('Statusgruppe 01');assert.equal(await p.locator('[data-social-matrix] tbody tr').count(),4);await p.locator('[data-social-action="matrix-fullscreen"]').click();await p.locator('.v3-matrix-expanded[role="dialog"]').waitFor();await p.keyboard.press('Escape');assert.equal(await p.locator('.v3-matrix-expanded').count(),0);}
     assert.equal(await p.locator('[data-social-matrix] td.present').count(),6,'Symmetric binary matrix counts each edge twice');
     await p.locator('[data-social-control="matrixMode"]').selectOption('weighted');
     assert.equal(await p.locator('[data-social-matrix] td.unknown').count(),2,'Missing frequency distinct from absence');
@@ -157,6 +158,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.match(await p.locator('[data-social-content]').innerText(),/keine personenbezogene Rangliste/);
     await p.locator('[data-social-tab="homophily"]').click();
     await p.getByRole('heading',{name:'E-I-Index · K10'}).waitFor();
+    if(V3){assert.equal(await p.locator('[data-social-control="employeeGroup"]').inputValue(),'Statusgruppe 01');assert.ok(await p.locator('[data-metric-definition="K9"]').count()>0);await p.locator('[data-social-tab="glossary"]').click();await p.getByRole('heading',{name:'Kennzahlenlexikon',exact:true}).waitFor();assert.ok(await p.locator('.v3-glossary article').count()>=20);}
     assert.match(await p.locator('[data-social-content]').innerText(),/1\.000/);
     await p.locator('[data-social-tab="clusters"]').click();
     await p.getByRole('heading',{name:'Clusteranalyse · K18'}).waitFor();
