@@ -8,10 +8,10 @@ function createCamera(){
    const ids=[...base.keys()].sort(),p=new Map(ids.map(id=>[id,base.get(id).map(v=>v*spacing)]));
    const min=.12; // world units; not physical meters
    for(let iteration=0;iteration<12;iteration++)for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
-     const a=p.get(ids[i]),b=p.get(ids[j]);let d=a.map((v,k)=>v-b[k]),l=Math.hypot(...d);
-     if(l<1e-8){d=[Math.cos(i+j),Math.sin(i+j),.4];l=Math.hypot(...d);}
-     if(l>=min)continue;
-     const shift=(min-l)/2;for(let k=0;k<3;k++){a[k]+=d[k]/l*shift;b[k]-=d[k]/l*shift;}
+     const a=p.get(ids[i]),b=p.get(ids[j]);let d=a.map((v,k)=>v-b[k]);const actual=Math.hypot(...d);
+     if(actual>=min)continue;
+     let l=actual;if(l<1e-8){d=[Math.cos(i+j),Math.sin(i+j),.4];l=Math.hypot(...d);}
+     const shift=(min-actual)/2;for(let k=0;k<3;k++){a[k]+=d[k]/l*shift;b[k]-=d[k]/l*shift;}
    }
    return p;
  }
