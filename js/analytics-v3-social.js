@@ -219,7 +219,7 @@ function createSocialAnalytics(){
         const l=lineHost.children[i],p=coords.get(e.person_a_id),q=coords.get(e.person_b_id);
         for(const [k,v] of Object.entries({x1:p.x,y1:p.y,x2:q.x,y2:q.y}))l.setAttribute(k,String(v));
         const active=local.focus&&(e.person_a_id===local.focus||e.person_b_id===local.focus);
-        l.setAttribute("opacity",active?"0.88":local.focus?"0.035":strength(a,e)==="strong"?"0.38":"0.23");
+        l.setAttribute("opacity",active?"0.88":local.focus?"0.035":strength(a,e)==="strong"?"0.72":"0.78");
       });
       const nodeElements=new Map([...nodeHost.children].map(g=>[g.dataset.socialNode,g]));
       const ordered=nodes.slice().sort((x,y)=>coords.get(x.person_id).z-coords.get(y.person_id).z);
