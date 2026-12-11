@@ -2,7 +2,8 @@
 (function(root){
 function createSocialAnalytics(){
   "use strict";
-  const VERSION="v3-ap03-1",MIN=3;
+  const VERSION="v3-ap04-1",MIN=3;
+  const camera=typeof module==="object"&&module.exports?require("./analytics-v3-camera.js"):root.NXTAnalyticsCamera;
   const visual=typeof module==="object"&&module.exports?require("./analytics-v3-visual.js"):root.NXTVisualSystem;
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const num=(v,d=0)=>Number.isFinite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
@@ -175,13 +176,15 @@ function createSocialAnalytics(){
   function mount(host,a,prefs={},clusterResult=null){
     const doc=host.ownerDocument,win=doc.defaultView;
     const people=a.persons.slice().sort((x,y)=>String(x.person_code).localeCompare(String(y.person_code),"de",{numeric:true})),byId=new Map(people.map(p=>[p.person_id,p])),metricById=new Map(a.nodes.map(n=>[n.person_id,n]));
-    const local=Object.assign(prefs,{tab:"graph",layout:"circle",color:"building",size:"degree",ties:"all",confirmed:false,hideIsolates:false,labels:true,focus:"",zoom:1,panX:0,panY:0,yaw:-.38,pitch:.25,matrixSort:"code",matrixMode:"binary",matrixSize:"normal",mixField:"discipline",...prefs,expanded:false});
+    const local=Object.assign(prefs,{tab:"graph",layout:"circle",color:"building",size:"degree",ties:"all",confirmed:false,hideIsolates:false,labels:true,focus:"",groupFocus:"",zoom:1,spacing:1,camTarget:[0,0,0],camDistance:3.7,history:[],panX:0,panY:0,yaw:-.38,pitch:.25,matrixSort:"code",matrixMode:"binary",matrixSize:"normal",mixField:"discipline",...prefs,expanded:false});
     const graphAllowed=knownRate(a.population.edges,a.population.eligiblePairs)&&(!a.edges.length||support(a.edges)>=MIN);
     const threshold=a.settings.strongThreshold??3;
     const tabs=[["graph","Netzwerkgraph"],["matrix","Adjazenzmatrix"],["metrics","Network Metrics"],["homophily","Homophilie"],["clusters","Clusteranalyse"]];
     host.innerHTML=`<div data-social="true"><p class="v2-scope">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare · ${knownRate(a.population.edges,a.population.eligiblePairs)?num(a.population.edges)+" Kanten":"Kantenzahl nicht ausgewiesen"}. Unveränderte wissenschaftliche Grundgesamtheit für die Darstellungsfilter.</p><div class="panel social-tabbar" role="group" aria-label="Soziale Analysebereiche">${tabs.map(([k,l])=>`<button type="button" class="btn" data-social-tab="${k}" aria-pressed="${k==="graph"}">${l}</button>`).join("")}</div><div data-social-content></div></div>`;
     const scope=host.querySelector("[data-social]"),content=scope.querySelector("[data-social-content]");
-    let positions=null,lastLayout=null,drag=null,svg=null,graphPanel=null,frame=0;
+    let positions=null,world=null,lastSpacing=null,lastLayout=null,drag=null,svg=null,graphPanel=null,frame=0,flight=0,resize=null,nativeFullscreen=false;
+    let viewport={w:900,h:560};
+    const reduced=()=>win.matchMedia?.("(prefers-reduced-motion: reduce)").matches===true;
     const code=id=>byId.get(id)?.person_code||"";
     const visibleGraph=()=>{
       let edges=a.edges.filter(e=>(local.ties==="all"||strength(a,e)===local.ties)&&(!local.confirmed||e.tie_and));
@@ -190,24 +193,31 @@ function createSocialAnalytics(){
       return {edges,nodes};
     };
     function graphHtml(){
-      return `<section class="panel v2-panel social-graph"><div class="social-heading"><div><h2>Fachliches Netzwerk</h2><p class="v2-panel-desc">Ungerichtet · ${a.settings.rule==="and"?"Und-Regel":"Oder-Regel"} · Pseudonymisierte Personen · Kantengewicht B3</p></div><button type="button" class="btn btn-light" data-social-action="fullscreen" aria-pressed="${local.expanded}">${local.expanded?"Vollbild schließen":"Vollbild"}</button></div><div class="social-controls">${selectField("layout","Layout",[["circle","2D · Kreis"],["force","2D · Kräftebasiert"],["3d","3D · Kräftebasiert"]],local.layout)}${selectField("color","Knotenkodierung",[["building","Gebäude"],["discipline","Fachgruppe"],["status_group","Statusgruppe"]],local.color)}${selectField("size","Knotengröße",[["degree","Degree"],["flat","Einheitlich"]],local.size)}${selectField("ties","Sichtbare Kanten",[["all","Alle"],["strong","Strong Ties"],["weak","Weak Ties"],["unknown","B3 unbekannt"]],local.ties)}</div><div class="social-checks"><label><input type="checkbox" data-social-control="confirmed" ${local.confirmed?"checked":""}> Nur gegenseitig genannte Kontakte</label><label><input type="checkbox" data-social-control="hideIsolates" ${local.hideIsolates?"checked":""}> Isolierte ausblenden</label><label><input type="checkbox" data-social-control="labels" ${local.labels?"checked":""}> Personen-IDs anzeigen</label></div><div class="social-viewport"><svg data-social-svg viewBox="0 0 900 560" tabindex="0" role="group" aria-label="Interaktives ungerichtetes Netzwerk. Pfeiltasten verschieben oder drehen. Plus und Minus zoomen. Personen über die Auswahl fokussieren."><g data-social-edges></g><g data-social-nodes></g></svg><div class="social-zoom"><button type="button" class="btn btn-light" data-social-action="zoom-in" aria-label="Hineinzoomen">+</button><button type="button" class="btn btn-light" data-social-action="zoom-out" aria-label="Herauszoomen">−</button><button type="button" class="btn btn-light" data-social-action="reset-view">Reset</button></div></div><div class="social-graph-info"><div data-social-visible></div>${selectField("focus","Person fokussieren",[["","Keine Auswahl"],...people.map(p=>[p.person_id,p.person_code])],local.focus)}</div><div data-social-focus class="v2-note" aria-live="polite"></div><div class="social-legend" data-social-colors></div><div class="social-legend"><span><i class="social-line strong"></i> Strong · B3 ≥ ${num(threshold,threshold%1?1:0)}</span><span><i class="social-line weak"></i> Weak · darunter</span><span><i class="social-line unknown"></i> B3 unbekannt</span></div>${note("Knoten = Personen; Kanten = vorhandene Beziehungen. Strichstärke = B3. Größe = Degree der aktiven wissenschaftlichen Auswahl. Scrollen zoomt; Ziehen verschiebt (2D) bzw. dreht (3D); Umschalt+Ziehen verschiebt auch in 3D. Die Anordnung ist algorithmisch und kein Campusplan. Lokale Darstellungsfilter ändern keine Kennzahlen.")}</section>`;
+      return `<section class="panel v2-panel social-graph"><div class="social-heading"><div><h2>Fachliches Netzwerk</h2><p class="v2-panel-desc">Ungerichtet · ${a.settings.rule==="and"?"Und-Regel":"Oder-Regel"} · Pseudonymisierte Personen · Kantengewicht B3</p></div><button type="button" class="btn btn-light" data-social-action="fullscreen" aria-pressed="${local.expanded}">${local.expanded?"Vollbild schließen":"Vollbild"}</button></div><div class="social-controls">${selectField("layout","Layout",[["circle","2D · Kreis"],["force","2D · Kräftebasiert"],["3d","3D · Kräftebasiert"]],local.layout)}${selectField("color","Knotenkodierung",[["building","Gebäude"],["discipline","Fachgruppe"],["status_group","Statusgruppe"]],local.color)}${selectField("size","Knotengröße",[["degree","Degree"],["flat","Einheitlich"]],local.size)}${selectField("ties","Sichtbare Kanten",[["all","Alle"],["strong","Strong Ties"],["weak","Weak Ties"],["unknown","B3 unbekannt"]],local.ties)}</div><div class="social-checks"><label><input type="checkbox" data-social-control="confirmed" ${local.confirmed?"checked":""}> Nur gegenseitig genannte Kontakte</label><label><input type="checkbox" data-social-control="hideIsolates" ${local.hideIsolates?"checked":""}> Isolierte ausblenden</label><label><input type="checkbox" data-social-control="labels" ${local.labels?"checked":""}> Personen-IDs anzeigen</label></div><div class="v3-explorer-controls"><label class="v2-field"><span>Knotenabstand <strong data-spacing-value>${local.spacing.toLocaleString("de-DE")}×</strong></span><input aria-label="Knotenabstand" type="range" min="0.5" max="4" step="0.25" value="${local.spacing}" data-social-control="spacing"></label>${selectField("groupFocus","Gruppe hervorheben",[["","Alle Gruppen"],...groupPalette(people,local.color).groups.filter(g=>g.key!=="__masked__").map(g=>[g.key,g.label])],local.groupFocus)}<button type="button" class="btn btn-light" data-social-action="fit">Gesamtnetz</button></div><div class="social-viewport"><svg data-social-svg viewBox="0 0 900 560" tabindex="0" role="group" aria-label="Interaktives ungerichtetes Netzwerk. Pfeiltasten verschieben oder drehen. Plus und Minus zoomen. Personen über die Auswahl fokussieren."><g data-social-edges></g><g data-social-nodes></g></svg><div class="social-zoom"><button type="button" class="btn btn-light" data-social-action="zoom-in" aria-label="Hineinzoomen">+</button><button type="button" class="btn btn-light" data-social-action="zoom-out" aria-label="Herauszoomen">−</button><button type="button" class="btn btn-light" data-social-action="reset-view">Reset</button></div></div><div class="social-graph-info"><div data-social-visible></div>${selectField("focus","Person fokussieren",[["","Keine Auswahl"],...people.map(p=>[p.person_id,p.person_code])],local.focus)}</div><div class="v3-focus-navigation"><button class="btn btn-light" type="button" data-social-action="back-node">← Zurück</button><button class="btn btn-light" type="button" data-social-action="next-node">Nächster Kontakt →</button><label class="v2-field"><span>Direkten Kontakt wählen</span><select data-social-control="neighbor"><option value="">Kontakt auswählen</option></select></label></div><div data-social-focus class="v2-note" aria-live="polite"></div><div class="social-legend" data-social-colors></div><div class="social-legend"><span><i class="social-line strong"></i> Strong · B3 ≥ ${num(threshold,threshold%1?1:0)}</span><span><i class="social-line weak"></i> Weak · darunter</span><span><i class="social-line unknown"></i> B3 unbekannt</span></div>${note("Knoten = Personen; Kanten = vorhandene Beziehungen. Strichstärke = B3. Größe = Degree der aktiven wissenschaftlichen Auswahl. Scrollen bewegt die Kamera; Ziehen verschiebt (2D) bzw. dreht frei um das Kameraziel (3D); Umschalt+Ziehen verschiebt auch in 3D. Knotenabstand verändert die Weltkoordinaten, nicht das Kantengewicht. Bei Personenauswahl fliegt die Kamera zum Knoten. Die Anordnung ist algorithmisch und kein Campusplan. Lokale Darstellungsfilter ändern keine Kennzahlen.")}</section>`;
+    }
+    function updateViewport(){
+      if(!svg||!svg.isConnected)return;
+      const rect=svg.getBoundingClientRect();
+      viewport=local.expanded&&rect.width>0&&rect.height>0?{w:rect.width,h:rect.height}:{w:900,h:560};
+      svg.setAttribute("viewBox",`0 0 ${viewport.w} ${viewport.h}`);
+      redraw();
     }
     function project(pos){
-      const [x0,y0,z0]=pos,three=local.layout==="3d",cy=Math.cos(three?local.yaw:0),sy=Math.sin(three?local.yaw:0),cp=Math.cos(three?local.pitch:0),sp=Math.sin(three?local.pitch:0);
-      const x=x0*cy+z0*sy,z=-x0*sy+z0*cy,y=y0*cp-z*sp,depth=y0*sp+z*cp;
-      const perspective=three?3.7/(3.7-depth):1;
-      const s=local.zoom*perspective;
-      return {x:450+local.panX+x*225*s,y:280+local.panY+y*225*s,z:depth,s:perspective};
+      if(local.layout==="3d")return camera.project(pos,{target:local.camTarget,yaw:local.yaw,pitch:local.pitch,distance:local.camDistance},viewport);
+      const s=local.zoom*Math.min(viewport.w,viewport.h)*.4;
+      return {x:viewport.w/2+local.panX+pos[0]*s,y:viewport.h/2+local.panY+pos[1]*s,z:0,s:1,visible:true};
     }
     function graphData(){
-      if(!positions||lastLayout!==local.layout){positions=layout(people,a.edges,local.layout);lastLayout=local.layout;}
+      if(!positions||lastLayout!==local.layout){positions=layout(people,a.edges,local.layout);lastLayout=local.layout;lastSpacing=null;}
+      if(!world||lastSpacing!==local.spacing){world=camera.spread(positions,local.spacing);lastSpacing=local.spacing;}
       const {edges,nodes}=visibleGraph(),group=groupPalette(people,local.color),nodeIds=new Set(nodes.map(p=>p.person_id));
-      if(local.focus&&!nodeIds.has(local.focus))local.focus="";
+      if(local.focus&&!nodeIds.has(local.focus)){local.focus="";local.camTarget=[0,0,0];}
+      if(local.groupFocus&&!group.groups.some(g=>g.key===local.groupFocus&&g.key!=="__masked__"))local.groupFocus="";
       return {edges,nodes,group};
     }
     function updateGraph(rebuild=false){
       if(!svg||!svg.isConnected)return;
-      const {edges,nodes,group}=graphData(),coords=new Map(nodes.map(n=>[n.person_id,project(positions.get(n.person_id))]));
+      const {edges,nodes,group}=graphData(),coords=new Map(nodes.map(n=>[n.person_id,project(world.get(n.person_id))]));
       const neighbors=new Set([local.focus]);
       edges.forEach(e=>{if(e.person_a_id===local.focus)neighbors.add(e.person_b_id);if(e.person_b_id===local.focus)neighbors.add(e.person_a_id);});
       const lineHost=svg.querySelector("[data-social-edges]"),nodeHost=svg.querySelector("[data-social-nodes]");
@@ -218,15 +228,17 @@ function createSocialAnalytics(){
       edges.forEach((e,i)=>{
         const l=lineHost.children[i],p=coords.get(e.person_a_id),q=coords.get(e.person_b_id);
         for(const [k,v] of Object.entries({x1:p.x,y1:p.y,x2:q.x,y2:q.y}))l.setAttribute(k,String(v));
-        const active=local.focus&&(e.person_a_id===local.focus||e.person_b_id===local.focus);
-        l.setAttribute("opacity",active?"0.88":local.focus?"0.035":strength(a,e)==="strong"?"0.72":"0.78");
+        const active=local.focus&&(e.person_a_id===local.focus||e.person_b_id===local.focus),groupActive=local.groupFocus&&(group.labels.get(e.person_a_id).key===local.groupFocus||group.labels.get(e.person_b_id).key===local.groupFocus);
+        l.setAttribute("visibility",p.visible&&q.visible?"visible":"hidden");
+        l.setAttribute("opacity",active||groupActive?"0.92":local.focus||local.groupFocus?"0.035":strength(a,e)==="strong"?"0.72":"0.78");
       });
       const nodeElements=new Map([...nodeHost.children].map(g=>[g.dataset.socialNode,g]));
       const ordered=nodes.slice().sort((x,y)=>coords.get(x.person_id).z-coords.get(y.person_id).z);
       ordered.forEach(p=>{
         const el=nodeElements.get(p.person_id),pos=coords.get(p.person_id),n=metricById.get(p.person_id),r=(local.size==="flat"?8:5.5+Math.sqrt(Math.max(0,n?.degree??0))*1.6)*pos.s;
         el.setAttribute("transform",`translate(${pos.x} ${pos.y})`);
-        el.setAttribute("opacity",local.focus&&!neighbors.has(p.person_id)?"0.22":"1");
+        el.setAttribute("visibility",pos.visible?"visible":"hidden");el.setAttribute("tabindex",pos.visible?"0":"-1");
+        el.setAttribute("opacity",local.focus&&!neighbors.has(p.person_id)||local.groupFocus&&group.labels.get(p.person_id).key!==local.groupFocus?"0.22":"1");
         el.setAttribute("aria-pressed",String(local.focus===p.person_id));
         const outer=r*visual.extent(group.labels.get(p.person_id).shape);
         el.querySelector(".social-node-circle").setAttribute("transform",`scale(${r})`);
@@ -235,30 +247,56 @@ function createSocialAnalytics(){
         const label=el.querySelector(".social-node-label");label.setAttribute("y",String(outer+14));
         label.setAttribute("visibility",local.labels&&(!local.focus||neighbors.has(p.person_id))?"visible":"hidden");
       });
-      if(rebuild){const active=doc.activeElement;ordered.forEach(p=>{const el=nodeElements.get(p.person_id);if(active!==el)nodeHost.append(el);});}
+      {const active=doc.activeElement;ordered.forEach(p=>{const el=nodeElements.get(p.person_id);if(active!==el)nodeHost.append(el);});}
       graphPanel.querySelector("[data-social-colors]").innerHTML=group.groups.map(g=>`<span>${visual.swatch(g)}${esc(g.label)}</span>`).join("");
       graphPanel.querySelector("[data-social-visible]").textContent="Darstellung: "+(enough(nodes.length,people.length)?num(nodes.length)+" Knoten":"kleine Auswahl")+" · "+(knownRate(edges.length,a.edges.length)?num(edges.length)+" sichtbare Kanten":"Kantenzahl nicht ausgewiesen");
       const focusControl=graphPanel.querySelector('[data-social-control="focus"]');if(focusControl.value!==local.focus)focusControl.value=local.focus;
       const details=graphPanel.querySelector("[data-social-focus]");
+      const available=[...neighbors].filter(id=>id&&id!==local.focus).sort((a,b)=>code(a).localeCompare(code(b),"de",{numeric:true}));
+      const neighbor=graphPanel.querySelector('[data-social-control="neighbor"]');
+      const options='<option value="">Kontakt auswählen</option>'+available.map(id=>`<option value="${esc(id)}">${esc(code(id))}</option>`).join("");
+      if(neighbor.innerHTML!==options)neighbor.innerHTML=options;neighbor.disabled=!available.length;
+      graphPanel.querySelector('[data-social-action="next-node"]').disabled=!available.length;
+      graphPanel.querySelector('[data-social-action="back-node"]').disabled=!local.history.some(id=>byId.has(id));
+      const groupControl=graphPanel.querySelector('[data-social-control="groupFocus"]');const groupOptions='<option value="">Alle Gruppen</option>'+group.groups.filter(g=>g.key!=="__masked__").map(g=>`<option value="${esc(g.key)}">${esc(g.label)}</option>`).join("");if(groupControl.innerHTML!==groupOptions)groupControl.innerHTML=groupOptions;groupControl.value=local.groupFocus;
       if(local.focus){
         const n=metricById.get(local.focus),k=neighbors.size-1;
         details.textContent="Fokus: "+code(local.focus)+" · Degree der Analyse: "+num(n?.degree)+" · sichtbare Nachbarn: "+(knownRate(k,Math.max(k,n?.degree??0))?num(k):"nicht ausgewiesen")+". Betweenness und Stärke werden ausschließlich als Verteilung ausgewertet.";
       }else details.textContent="Person auswählen oder anklicken, um ihre sichtbaren Beziehungen hervorzuheben.";
     }
     function redraw(rebuild=false){if(frame)win.cancelAnimationFrame(frame);frame=win.requestAnimationFrame(()=>{frame=0;updateGraph(rebuild);});}
-    function resetView(){local.zoom=1;local.panX=0;local.panY=0;local.yaw=-.38;local.pitch=.25;}
-    function focusNode(id){local.focus=byId.has(id)&&local.focus!==id?id:"";updateGraph(false);}
-    function setZoom(v){local.zoom=clamp(v,.5,5);redraw();}
+    function cancelFlight(){if(flight){win.cancelAnimationFrame(flight);flight=0;}}
+    function resetView(){cancelFlight();local.zoom=1/Math.max(1,local.spacing);local.panX=0;local.panY=0;local.yaw=-.38;local.pitch=.25;local.camTarget=[0,0,0];local.camDistance=3.7*Math.max(1,local.spacing);}
+    function flyTo(id){
+      cancelFlight();graphData();const target=world.get(id);if(!target||local.layout!=="3d"){updateGraph(false);return;}
+      const from=local.camTarget.slice(),d0=local.camDistance,d1=Math.max(.65,Math.min(2.2,local.spacing*.7+0.45)),start=win.performance.now(),duration=reduced()?0:550;
+      function step(now){if(!svg||!svg.isConnected){flight=0;return;}const t=duration?Math.min(1,(now-start)/duration):1,q=t*t*(3-2*t);
+        local.camTarget=from.map((x,i)=>x+(target[i]-x)*q);local.camDistance=d0+(d1-d0)*q;local.zoom=3.7/local.camDistance;updateGraph(false);
+        if(t<1)flight=win.requestAnimationFrame(step);else flight=0;}
+      step(start+(!duration?1:0));
+    }
+    function focusNode(id,force=false,history=true){
+      const next=byId.has(id)&&(force||local.focus!==id)?id:"";
+      if(history&&local.focus&&local.focus!==next)local.history=[...local.history.slice(-99),local.focus];
+      local.focus=next;local.groupFocus="";
+      if(next&&local.layout==="3d")flyTo(next);else {cancelFlight();updateGraph(false);}
+    }
+    function setZoom(v){cancelFlight();local.zoom=clamp(v,local.layout==="3d"?.15:.25,local.layout==="3d"?12:8);if(local.layout==="3d")local.camDistance=3.7/local.zoom;redraw();}
+    function setSpacing(v){cancelFlight();local.spacing=clamp(Number(v)||1,.5,4);lastSpacing=null;graphData();
+      if(local.focus&&local.layout==="3d"&&world.has(local.focus))local.camTarget=world.get(local.focus).slice();
+      graphPanel.querySelector("[data-spacing-value]").textContent=local.spacing.toLocaleString("de-DE")+"×";updateGraph(false);}
+
     function graphEvents(){
       svg.addEventListener("pointerdown",e=>{
         if(e.button!==0&&e.pointerType==="mouse")return;
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,panX:local.panX,panY:local.panY,yaw:local.yaw,pitch:local.pitch,node:e.target.closest("[data-social-node]")?.dataset.socialNode||"",moved:false,shift:e.shiftKey};
+        cancelFlight();drag={id:e.pointerId,x:e.clientX,y:e.clientY,panX:local.panX,panY:local.panY,target:local.camTarget.slice(),yaw:local.yaw,pitch:local.pitch,node:e.target.closest("[data-social-node]")?.dataset.socialNode||"",moved:false,shift:e.shiftKey};
         svg.setPointerCapture?.(e.pointerId);
       });
       svg.addEventListener("pointermove",e=>{
         if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(!drag.moved)return;
         if(local.layout==="3d"&&!drag.shift){local.yaw=drag.yaw+dx*.009;local.pitch=clamp(drag.pitch+dy*.008,-1.45,1.45);}
-        else{const scale=900/Math.max(1,svg.getBoundingClientRect().width);local.panX=clamp(drag.panX+dx*scale,-2600,2600);local.panY=clamp(drag.panY+dy*scale,-2600,2600);}
+        else if(local.layout==="3d"){const scale=viewport.w/Math.max(1,svg.getBoundingClientRect().width);local.camTarget=camera.pan(drag.target,local.yaw,local.pitch,dx*scale,dy*scale,local.camDistance,viewport);}
+        else{const scale=viewport.w/Math.max(1,svg.getBoundingClientRect().width);local.panX=clamp(drag.panX+dx*scale,-2600,2600);local.panY=clamp(drag.panY+dy*scale,-2600,2600);}
         redraw();
       });
       const end=(e,cancel)=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(!cancel&&!d.moved)focusNode(d.node);};
@@ -271,18 +309,20 @@ function createSocialAnalytics(){
         if(e.key==="-"){e.preventDefault();setZoom(local.zoom*.89);return;}
         if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){
           e.preventDefault();const dx=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0,dy=e.key==="ArrowUp"?-1:e.key==="ArrowDown"?1:0;
-          if(local.layout==="3d"&&!e.shiftKey){local.yaw+=dx*.13;local.pitch=clamp(local.pitch+dy*.13,-1.45,1.45);}else{local.panX+=dx*24;local.panY+=dy*24;}redraw();
+          cancelFlight();if(local.layout==="3d"&&!e.shiftKey){local.yaw+=dx*.13;local.pitch=clamp(local.pitch+dy*.13,-1.45,1.45);}else if(local.layout==="3d"){local.camTarget=camera.pan(local.camTarget,local.yaw,local.pitch,dx*24,dy*24,local.camDistance,viewport);}else{local.panX+=dx*24;local.panY+=dy*24;}redraw();
         }
       });
     }
-    function setExpanded(value){
+    function setExpanded(value,requestNative=false){
       local.expanded=value;
       if(!graphPanel)return;
       graphPanel.classList.toggle("social-expanded",value);
       if(value){graphPanel.setAttribute("role","dialog");graphPanel.setAttribute("aria-modal","true");graphPanel.setAttribute("aria-label","Netzwerkgraph im Vollbild");}
       else{graphPanel.removeAttribute("role");graphPanel.removeAttribute("aria-modal");graphPanel.removeAttribute("aria-label");}
       const b=graphPanel.querySelector('[data-social-action="fullscreen"]');b.setAttribute("aria-pressed",String(value));b.textContent=value?"Vollbild schließen":"Vollbild";
-      if(value)b.focus();
+      if(value){b.focus();if(requestNative&&graphPanel.requestFullscreen)graphPanel.requestFullscreen().then(()=>{nativeFullscreen=true;updateViewport();}).catch(()=>{});}
+      else{nativeFullscreen=false;if(doc.fullscreenElement===graphPanel)doc.exitFullscreen?.().catch(()=>{});}
+      updateViewport();
     }
     function clusterHtml(){
       if(clusterResult){
@@ -292,12 +332,14 @@ function createSocialAnalytics(){
       return panel("Clusteranalyse · K18","Gewichtetes Louvain-Verfahren gemäß E6 und K18. Die bereits beschlossene R-Auswertung liefert die wissenschaftlichen Ergebnisse.",`<div class="v2-metric-list">${row("Modularität Q","R-Ergebnis ausstehend")}${row("ARI · Gebäude","Ausstehend")}${row("ARI · Fach","Ausstehend")}${row("Gradtreue Zufallsnetze","1.000 vorgesehen")}</div>${note("Kanten mit fehlendem B3 bleiben im ungewichteten Netz erhalten und werden nur aus dem gewichteten Graphen ausgeschlossen. Ohne passendes R-Ergebnis wird keine Clusterstatistik angezeigt. Der Import des Standardnetzes erfolgt unter Statistical Models → Louvain · K18.")}${note("K19 · Gould–Fernandez-Broker: optional, methodische Entscheidung zur gerichteten bzw. ungerichteten Umsetzung noch ausstehend.")}`);
     }
     function renderTab(){
-      if(frame){win.cancelAnimationFrame(frame);frame=0;}
+      if(frame){win.cancelAnimationFrame(frame);frame=0;}cancelFlight();resize?.disconnect();resize=null;
       svg=null;graphPanel=null;
       scope.querySelectorAll("[data-social-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.socialTab===local.tab)));
       if(["graph","matrix"].includes(local.tab)&&!graphAllowed){content.innerHTML=panel("Auswahl nicht ausgewiesen","Die Auswahl enthält eine zu kleine Anzahl an Kanten, beteiligten Personen oder verbleibenden Paaren. Bitte Filter anpassen.",unavailable());return;}
       if(local.tab==="graph"){
         content.innerHTML=graphHtml();graphPanel=content.querySelector(".social-graph");svg=content.querySelector("[data-social-svg]");setExpanded(local.expanded);updateGraph(true);graphEvents();
+        graphPanel.addEventListener("fullscreenchange",()=>{if(nativeFullscreen&&doc.fullscreenElement!==graphPanel)setExpanded(false);else updateViewport();});
+        if(win.ResizeObserver){resize=new win.ResizeObserver(()=>{if(!svg?.isConnected){resize?.disconnect();return;}updateViewport();});resize.observe(svg);}
       }else if(local.tab==="matrix")content.innerHTML=matrixHtml(a,local.matrixSort,local.matrixMode,local.matrixSize);
       else if(local.tab==="metrics")content.innerHTML=networkMetrics(a);
       else if(local.tab==="homophily")content.innerHTML=homophily(a,local.mixField);
@@ -307,18 +349,25 @@ function createSocialAnalytics(){
       const tab=e.target.closest("[data-social-tab]");if(tab){local.tab=tab.dataset.socialTab;local.expanded=false;renderTab();return;}
       const b=e.target.closest("[data-social-action]");if(!b)return;
       switch(b.dataset.socialAction){
-        case "fullscreen":setExpanded(!local.expanded);break;
+        case "fullscreen":setExpanded(!local.expanded,true);break;
         case "zoom-in":setZoom(local.zoom*1.2);break;
         case "zoom-out":setZoom(local.zoom/1.2);break;
-        case "reset-view":resetView();local.focus="";updateGraph(false);break;
+        case "reset-view":case "fit":resetView();local.focus="";local.groupFocus="";local.history=[];updateGraph(false);break;
+        case "back-node":{const id=local.history.pop();if(id)focusNode(id,true,false);break;}
+        case "next-node":{const ids=[...graphPanel.querySelector('[data-social-control="neighbor"]').options].map(o=>o.value).filter(Boolean);const previous=local.history.at(-1),id=ids.find(x=>x!==previous)||ids[0];if(id)focusNode(id,true);break;}
       }
     });
+    scope.addEventListener("input",e=>{if(e.target.dataset.socialControl==="spacing"&&graphPanel)setSpacing(e.target.value);});
     scope.addEventListener("change",e=>{
       const el=e.target,k=el.dataset.socialControl;
+      if(k==="spacing"){setSpacing(el.value);return;}
+      if(k==="focus"||k==="neighbor"){focusNode(el.value,true);return;}
+      if(k==="groupFocus"){cancelFlight();local.groupFocus=el.value;local.focus="";updateGraph(false);return;}
       if(!Object.prototype.hasOwnProperty.call(local,k))return;
       local[k]=el.type==="checkbox"?el.checked:el.value;
       if(local.tab==="graph"){
-        if(k==="layout"){resetView();lastLayout=null;}
+        if(k==="layout"){resetView();lastLayout=null;local.focus="";}
+        if(k==="color")local.groupFocus="";
         if(["ties","confirmed","hideIsolates","color"].includes(k))updateGraph(true);else updateGraph(false);
       }else{
         renderTab();content.querySelector('[data-social-control="'+k+'"]')?.focus();
