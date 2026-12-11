@@ -48,3 +48,12 @@
 
 /* AP06 | Scientific explanations and matrix focus */
 .nxt-v3 .v3-metric-definition{margin-top:9px;font-size:.81rem;border-top:1px solid #e1e7eb;padding-top:7px;line-height:1.55}.nxt-v3 .v3-metric-definition summary{cursor:pointer;color:#006c76;font-weight:650}.nxt-v3 .v3-metric-definition dl{margin:8px 0 0}.nxt-v3 .v3-metric-definition dt{font-weight:700;color:#223548}.nxt-v3 .v3-metric-definition dd{margin:0 0 6px;color:#405366}.nxt-v3 .v3-glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}.nxt-v3 .v3-glossary article{border:1px solid #e0e7eb;border-radius:12px;padding:12px;min-width:0}.nxt-v3 .v3-glossary h3{font-size:.97rem}.nxt-v3 .v3-matrix-actions{display:flex;justify-content:flex-end;margin-bottom:8px}.nxt-v3 .v3-matrix-expanded{position:fixed;inset:0;z-index:2000;border:0;border-radius:0;padding:16px;overflow:auto;background:white}.nxt-v3 .v3-matrix-expanded .social-matrix-wrap{max-height:calc(100dvh - 200px)}
+
+/* Visual building grouping, independent of the selected color encoding. */
+.nxt-v3 .v3-building-toggle{display:inline-flex;align-items:center;gap:8px;align-self:end;min-height:42px;padding:8px 12px;border:1px solid #d5e5e8;border-radius:10px;background:#fff;color:#233f48;font-size:.86rem;font-weight:650;cursor:pointer;max-width:100%}
+.nxt-v3 .v3-building-toggle input{width:17px;height:17px;flex:none;accent-color:#008b92;cursor:pointer}
+.nxt-v3 .v3-building-toggle:focus-within{outline:2px solid #0072b2;outline-offset:2px}
+.nxt-v3 .v3-building-toggle:has(input:checked){background:#e8f6f5;border-color:#008b92}
+.nxt-v3 .v3-building-cluster-label{font-size:14px;font-weight:800;fill:#223e48;stroke:#f6fafb;stroke-width:4;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
+.nxt-v3 .v3-building-cluster-region{pointer-events:none}
+.nxt-v3 .social-graph.social-expanded .v3-building-toggle{width:100%;min-height:36px;padding:6px 9px}
