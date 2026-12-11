@@ -2,7 +2,7 @@
 (function(root){
 function createSocialAnalytics(){
   "use strict";
-  const VERSION="v3-hide-edges-1",MIN=3;
+  const VERSION="v3-group-layout-2",MIN=3;
   const camera=typeof module==="object"&&module.exports?require("./analytics-v3-camera.js"):root.NXTAnalyticsCamera;
   const visual=typeof module==="object"&&module.exports?require("./analytics-v3-visual.js"):root.NXTVisualSystem;
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -81,7 +81,7 @@ function createSocialAnalytics(){
     }
     return {counts,missing,total:values.length};
   }
-  function layout(nodes,edges,mode){
+  function layout(nodes,edges,mode,groupBuildings=false){
     const n=nodes.length,byId=new Map(nodes.map((p,i)=>[p.person_id,i])),is3d=mode==="3d",circle=mode==="circle";
     const xyz=nodes.map((_,i)=>{
       const theta=circle?2*Math.PI*i/Math.max(1,n)-Math.PI/2:(i+1)*2.399963229728653;
@@ -90,20 +90,36 @@ function createSocialAnalytics(){
       return [radial*Math.cos(theta),radial*Math.sin(theta),z];
     });
     if(!circle&&n>1){
+      // In 2D force mode retain the original graph simulation, adding only
+      // category cohesion. The anchors are visual, not physical coordinates.
+      const grouping=groupBuildings&&!is3d?groupPalette(nodes,"building"):null;
+      const groupKeys=grouping?nodes.map(p=>grouping.labels.get(p.person_id).key):[];
+      const anchors=new Map();
+      if(grouping?.groups.length>1){
+        grouping.groups.forEach((g,i)=>{
+          const angle=grouping.groups.length===2?i*Math.PI:2*Math.PI*i/grouping.groups.length-Math.PI/2;
+          anchors.set(g.key,[.85*Math.cos(angle),.85*Math.sin(angle),0]);
+        });
+        xyz.forEach((p,i)=>{const a=anchors.get(groupKeys[i]);xyz[i]=p.map((v,k)=>a[k]+v*.28);});
+      }
+      const grouped=anchors.size>0;
       const links=edges.map(e=>[byId.get(e.person_a_id),byId.get(e.person_b_id)]).filter(([a,b])=>a!==undefined&&b!==undefined);
       const k=Math.pow(4/Math.max(2,n),1/(is3d?3:2));
       for(let t=0;t<110;t++){
         const d=xyz.map(()=>[0,0,0]),temp=.09*(1-t/115);
         for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
-          const delta=xyz[i].map((x,z)=>x-xyz[j][z]),dist=Math.max(.015,Math.hypot(...delta)),f=k*k/(dist*dist);
+          const delta=xyz[i].map((x,z)=>x-xyz[j][z]),dist=Math.max(.015,Math.hypot(...delta)),f=k*k/(dist*dist)*(grouped?(groupKeys[i]===groupKeys[j]?.65:1.15):1);
           for(let z=0;z<3;z++){d[i][z]+=delta[z]*f;d[j][z]-=delta[z]*f;}
         }
         for(const [i,j] of links){
-          const delta=xyz[i].map((x,z)=>x-xyz[j][z]),dist=Math.max(.015,Math.hypot(...delta)),f=dist/k;
+          const delta=xyz[i].map((x,z)=>x-xyz[j][z]),dist=Math.max(.015,Math.hypot(...delta)),f=dist/k*(grouped?(groupKeys[i]===groupKeys[j]?1.2:.35):1);
           for(let z=0;z<3;z++){d[i][z]-=delta[z]*f;d[j][z]+=delta[z]*f;}
         }
         for(let i=0;i<n;i++){
-          for(let z=0;z<3;z++)d[i][z]-=xyz[i][z]*.18;
+          for(let z=0;z<3;z++){
+            d[i][z]-=xyz[i][z]*.18;
+            if(grouped)d[i][z]+=(anchors.get(groupKeys[i])[z]-xyz[i][z])*(5+n*.45);
+          }
           const mag=Math.max(.0001,Math.hypot(...d[i]));
           xyz[i]=xyz[i].map((x,z)=>x+d[i][z]/mag*Math.min(temp,mag));
         }
@@ -117,13 +133,20 @@ function createSocialAnalytics(){
   }
   // Visual grouping only. Group labels use the same disclosure rules as
   // building colors; small/unknown categories share one masked cluster.
-  // Stable circular group anchors and sunflower placement are not geography
-  // or Louvain communities, and never modify the analytical graph.
-  function buildingLayout(nodes,mode){
+  // Circle: reorder the existing ring slots. 2D force: preserve edge forces
+  // and add group cohesion. 3D: retain the existing compact spatial clusters.
+  // None of these arrangements are geographic or statistical communities.
+  function buildingLayout(nodes,mode,edges=[]){
     const palette=groupPalette(nodes,"building"),buckets=new Map();
     for(const p of nodes){const k=palette.labels.get(p.person_id).key;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(p);}
     const groups=palette.groups.map(g=>({key:g.key,nodes:buckets.get(g.key).slice().sort((a,b)=>String(a.person_code).localeCompare(String(b.person_code),"de",{numeric:true})||String(a.person_id).localeCompare(String(b.person_id)))}));
     const k=groups.length,xyz=new Map();if(!k)return xyz;
+    const ordered=groups.flatMap(g=>g.nodes);
+    if(mode==="circle")return layout(ordered,[],"circle");
+    if(mode==="force"){
+      const links=edges.slice().sort((a,b)=>pairKey(a.person_a_id,a.person_b_id).localeCompare(pairKey(b.person_a_id,b.person_b_id)));
+      return layout(ordered,links,"force",true);
+    }
     const radii=groups.map(g=>g.nodes.length===1?.085:.15*Math.sqrt(g.nodes.length));
     const orbit=k>1?(2*Math.max(...radii)+.24)/(2*Math.sin(Math.PI/k)):0;
     groups.forEach((g,i)=>{
@@ -206,7 +229,7 @@ function createSocialAnalytics(){
     const tabs=[["graph","Netzwerkgraph"],["matrix","Adjazenzmatrix"],["metrics","Network Metrics"],["homophily","Homophilie"],["clusters","Clusteranalyse"],["glossary","Kennzahlenlexikon"]];
     host.innerHTML=`<div data-social="true"><p class="v2-scope">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare · ${knownRate(a.population.edges,a.population.eligiblePairs)?num(a.population.edges)+" Kanten":"Kantenzahl nicht ausgewiesen"}. Unveränderte wissenschaftliche Grundgesamtheit für die Darstellungsfilter.</p><div class="panel social-tabbar" role="group" aria-label="Soziale Analysebereiche">${tabs.map(([k,l])=>`<button type="button" class="btn" data-social-tab="${k}" aria-pressed="${k==="graph"}">${l}</button>`).join("")}</div><div data-social-content></div></div>`;
     const scope=host.querySelector("[data-social]"),content=scope.querySelector("[data-social-content]");
-    let positions=null,world=null,lastSpacing=null,lastLayout=null,drag=null,svg=null,graphPanel=null,frame=0,flight=0,resize=null,nativeFullscreen=false;
+    let positions=null,world=null,lastSpacing=null,lastLayout=null,drag=null,svg=null,graphPanel=null,frame=0,flight=0,groupFrame=0,groupMotion=null,resize=null,nativeFullscreen=false;
     let viewport={w:900,h:560};
     const reduced=()=>win.matchMedia?.("(prefers-reduced-motion: reduce)").matches===true;
     const code=id=>byId.get(id)?.person_code||"";
@@ -217,7 +240,7 @@ function createSocialAnalytics(){
       return {edges,nodes};
     };
     function graphHtml(){
-      return `<section class="panel v2-panel social-graph"><div class="social-heading"><div><h2>Fachliches Netzwerk</h2><p class="v2-panel-desc">Ungerichtet · ${a.settings.rule==="and"?"Und-Regel":"Oder-Regel"} · Pseudonymisierte Personen · Kantengewicht B3</p></div><div class="v3-window-actions"><button type="button" class="btn btn-light v3-tools-toggle" data-social-action="toggle-tools" aria-pressed="false">Bedienelemente ausblenden</button><button type="button" class="btn btn-light" data-social-action="fullscreen" aria-pressed="${local.expanded}">${local.expanded?"Vollbild schließen":"Vollbild"}</button></div></div><div class="social-controls">${selectField("layout","Layout",[["circle","2D · Kreis"],["force","2D · Kräftebasiert"],["3d","3D · Kräftebasiert"]],local.layout)}${selectField("color","Knotenkodierung",[["building","Gebäude"],["discipline","Fachgruppe"],["status_group","Statusgruppe"]],local.color)}${selectField("size","Knotengröße",[["degree","Degree"],["flat","Einheitlich"]],local.size)}${selectField("ties","Sichtbare Kanten",[["all","Alle"],["strong","Strong Ties"],["weak","Weak Ties"],["unknown","B3 unbekannt"]],local.ties)}</div><div class="social-checks"><label><input type="checkbox" data-social-control="confirmed" ${local.confirmed?"checked":""}> Nur gegenseitig genannte Kontakte</label><label><input type="checkbox" data-social-control="hideIsolates" ${local.hideIsolates?"checked":""}> Isolierte ausblenden</label><label><input type="checkbox" data-social-control="labels" ${local.labels?"checked":""}> Personen-IDs anzeigen</label><label title="Blendet ausschließlich die Verbindungslinien aus; Personen, Layout und Kennzahlen bleiben unverändert."><input type="checkbox" data-social-control="hideEdges" ${local.hideEdges?"checked":""}> Alle Kanten ausblenden</label></div><div class="v3-explorer-controls"><label class="v3-building-toggle"><input type="checkbox" data-social-control="clusterBuildings" ${local.clusterBuildings?"checked":""}> <span>Nach Gebäude gruppieren</span></label><label class="v2-field"><span>Knotenabstand <strong data-spacing-value>${local.spacing.toLocaleString("de-DE")}×</strong></span><input aria-label="Knotenabstand" type="range" min="0.5" max="4" step="0.25" value="${local.spacing}" data-social-control="spacing"></label>${selectField("groupFocus","Gruppe hervorheben",[["","Alle Gruppen"],...groupPalette(people,local.color).groups.filter(g=>g.key!=="__masked__").map(g=>[g.key,g.label])],local.groupFocus)}<button type="button" class="btn btn-light" data-social-action="fit">Gesamtnetz</button></div><div class="social-viewport"><svg data-social-svg viewBox="0 0 900 560" tabindex="0" role="group" aria-label="Interaktives ungerichtetes Netzwerk. Pfeiltasten verschieben oder drehen. Plus und Minus zoomen. Personen über die Auswahl fokussieren."><g data-social-building-clusters aria-hidden="true" pointer-events="none"></g><g data-social-edges aria-hidden="true"${local.hideEdges?' display="none"':""}></g><g data-social-nodes></g></svg><div class="social-zoom"><button type="button" class="btn btn-light" data-social-action="zoom-in" aria-label="Hineinzoomen">+</button><button type="button" class="btn btn-light" data-social-action="zoom-out" aria-label="Herauszoomen">−</button><button type="button" class="btn btn-light" data-social-action="reset-view">Reset</button></div></div><div class="social-graph-info"><div data-social-visible></div>${selectField("focus","Person fokussieren",[["","Keine Auswahl"],...people.map(p=>[p.person_id,p.person_code])],local.focus)}</div><div class="v3-focus-navigation"><button class="btn btn-light" type="button" data-social-action="back-node">← Zurück</button><button class="btn btn-light" type="button" data-social-action="next-node">Nächster Kontakt →</button><label class="v2-field"><span>Direkten Kontakt wählen</span><select data-social-control="neighbor"><option value="">Kontakt auswählen</option></select></label></div><div data-social-focus class="v2-note" aria-live="polite"></div><div class="social-legend" data-social-colors></div><div class="social-legend"><span><i class="social-line strong"></i> Strong · B3 ≥ ${num(threshold,threshold%1?1:0)}</span><span><i class="social-line weak"></i> Weak · darunter</span><span><i class="social-line unknown"></i> B3 unbekannt</span></div>${note("Knoten = Personen; Kanten = vorhandene Beziehungen. Strichstärke = B3. Größe = Degree der aktiven wissenschaftlichen Auswahl. Scrollen bewegt die Kamera; Ziehen verschiebt (2D) bzw. dreht frei um das Kameraziel (3D); Umschalt+Ziehen verschiebt auch in 3D. Knotenabstand verändert die Weltkoordinaten, nicht das Kantengewicht. Bei Personenauswahl fliegt die Kamera zum Knoten. Die Anordnung ist algorithmisch und kein Campusplan. Nach Gebäude gruppieren bündelt Personen am Bildschirm; alle Beziehungen bleiben erhalten. Es ist keine statistische Clusteranalyse (K18). Lokale Darstellungsfilter ändern keine Kennzahlen.")}</section>`;
+      return `<section class="panel v2-panel social-graph"><div class="social-heading"><div><h2>Fachliches Netzwerk</h2><p class="v2-panel-desc">Ungerichtet · ${a.settings.rule==="and"?"Und-Regel":"Oder-Regel"} · Pseudonymisierte Personen · Kantengewicht B3</p></div><div class="v3-window-actions"><button type="button" class="btn btn-light v3-tools-toggle" data-social-action="toggle-tools" aria-pressed="false">Bedienelemente ausblenden</button><button type="button" class="btn btn-light" data-social-action="fullscreen" aria-pressed="${local.expanded}">${local.expanded?"Vollbild schließen":"Vollbild"}</button></div></div><div class="social-controls">${selectField("layout","Layout",[["circle","2D · Kreis"],["force","2D · Kräftebasiert"],["3d","3D · Kräftebasiert"]],local.layout)}${selectField("color","Knotenkodierung",[["building","Gebäude"],["discipline","Fachgruppe"],["status_group","Statusgruppe"]],local.color)}${selectField("size","Knotengröße",[["degree","Degree"],["flat","Einheitlich"]],local.size)}${selectField("ties","Sichtbare Kanten",[["all","Alle"],["strong","Strong Ties"],["weak","Weak Ties"],["unknown","B3 unbekannt"]],local.ties)}</div><div class="social-checks"><label><input type="checkbox" data-social-control="confirmed" ${local.confirmed?"checked":""}> Nur gegenseitig genannte Kontakte</label><label><input type="checkbox" data-social-control="hideIsolates" ${local.hideIsolates?"checked":""}> Isolierte ausblenden</label><label><input type="checkbox" data-social-control="labels" ${local.labels?"checked":""}> Personen-IDs anzeigen</label><label title="Blendet ausschließlich die Verbindungslinien aus; Personen, Layout und Kennzahlen bleiben unverändert."><input type="checkbox" data-social-control="hideEdges" ${local.hideEdges?"checked":""}> Alle Kanten ausblenden</label></div><div class="v3-explorer-controls"><label class="v3-building-toggle"><input type="checkbox" data-social-control="clusterBuildings" ${local.clusterBuildings?"checked":""}> <span>Nach Gebäude gruppieren</span></label><label class="v2-field"><span>Knotenabstand <strong data-spacing-value>${local.spacing.toLocaleString("de-DE")}×</strong></span><input aria-label="Knotenabstand" type="range" min="0.5" max="4" step="0.25" value="${local.spacing}" data-social-control="spacing"></label>${selectField("groupFocus","Gruppe hervorheben",[["","Alle Gruppen"],...groupPalette(people,local.color).groups.filter(g=>g.key!=="__masked__").map(g=>[g.key,g.label])],local.groupFocus)}<button type="button" class="btn btn-light" data-social-action="fit">Gesamtnetz</button></div><div class="social-viewport"><svg data-social-svg viewBox="0 0 900 560" tabindex="0" role="group" aria-label="Interaktives ungerichtetes Netzwerk. Pfeiltasten verschieben oder drehen. Plus und Minus zoomen. Personen über die Auswahl fokussieren."><g data-social-edges aria-hidden="true"${local.hideEdges?' display="none"':""}></g><g data-social-nodes></g></svg><div class="social-zoom"><button type="button" class="btn btn-light" data-social-action="zoom-in" aria-label="Hineinzoomen">+</button><button type="button" class="btn btn-light" data-social-action="zoom-out" aria-label="Herauszoomen">−</button><button type="button" class="btn btn-light" data-social-action="reset-view">Reset</button></div></div><div class="social-graph-info"><div data-social-visible></div>${selectField("focus","Person fokussieren",[["","Keine Auswahl"],...people.map(p=>[p.person_id,p.person_code])],local.focus)}</div><div class="v3-focus-navigation"><button class="btn btn-light" type="button" data-social-action="back-node">← Zurück</button><button class="btn btn-light" type="button" data-social-action="next-node">Nächster Kontakt →</button><label class="v2-field"><span>Direkten Kontakt wählen</span><select data-social-control="neighbor"><option value="">Kontakt auswählen</option></select></label></div><div data-social-focus class="v2-note" aria-live="polite"></div><div class="social-legend" data-social-colors></div><div class="social-legend"><span><i class="social-line strong"></i> Strong · B3 ≥ ${num(threshold,threshold%1?1:0)}</span><span><i class="social-line weak"></i> Weak · darunter</span><span><i class="social-line unknown"></i> B3 unbekannt</span></div>${note("Knoten = Personen; Kanten = vorhandene Beziehungen. Strichstärke = B3. Größe = Degree der aktiven wissenschaftlichen Auswahl. Scrollen bewegt die Kamera; Ziehen verschiebt (2D) bzw. dreht frei um das Kameraziel (3D); Umschalt+Ziehen verschiebt auch in 3D. Knotenabstand verändert die Weltkoordinaten, nicht das Kantengewicht. Bei Personenauswahl fliegt die Kamera zum Knoten. Die Anordnung ist algorithmisch und kein Campusplan. Nach Gebäude gruppieren bündelt Personen am Bildschirm; alle Beziehungen bleiben erhalten. Es ist keine statistische Clusteranalyse (K18). Lokale Darstellungsfilter ändern keine Kennzahlen.")}</section>`;
     }
     function updateViewport(){
       if(!svg||!svg.isConnected)return;
@@ -233,38 +256,20 @@ function createSocialAnalytics(){
     }
     function graphData(){
       const layoutKey=local.layout+"|"+(local.clusterBuildings?"building":"free");
-      if(!positions||lastLayout!==layoutKey){positions=local.clusterBuildings?buildingLayout(people,local.layout):layout(people,a.edges,local.layout);lastLayout=layoutKey;lastSpacing=null;}
-      if(!world||lastSpacing!==local.spacing){world=camera.spread(positions,local.spacing);lastSpacing=local.spacing;}
+      if(!positions||lastLayout!==layoutKey){positions=local.clusterBuildings?buildingLayout(people,local.layout,a.edges):layout(people,a.edges,local.layout);lastLayout=layoutKey;lastSpacing=null;}
+      if(!world||lastSpacing!==local.spacing){
+        // A circle has equal angular slots at every spacing. Do not apply a
+        // collision relaxation that would deform its circumference.
+        world=local.layout==="circle"?new Map([...positions].map(([id,p])=>[id,p.map(v=>v*local.spacing)])):camera.spread(positions,local.spacing);lastSpacing=local.spacing;
+      }
       const {edges,nodes}=visibleGraph(),group=groupPalette(people,local.color),nodeIds=new Set(nodes.map(p=>p.person_id));
       if(local.focus&&!nodeIds.has(local.focus)){local.focus="";local.camTarget=[0,0,0];}
       if(local.groupFocus&&!group.groups.some(g=>g.key===local.groupFocus&&g.key!=="__masked__"))local.groupFocus="";
       return {edges,nodes,group};
     }
-    function drawBuildingClusters(nodes,coords,groupPaletteForColor){
-      const host=svg.querySelector("[data-social-building-clusters]");
-      if(!local.clusterBuildings){if(host.children.length)host.replaceChildren();return;}
-      const palette=groupPalette(people,"building"),shown=new Map();
-      for(const p of nodes){
-        const pos=coords.get(p.person_id);if(!pos?.visible)continue;
-        const g=palette.labels.get(p.person_id);
-        if(!shown.has(g.key))shown.set(g.key,{group:g,points:[]});
-        const metric=metricById.get(p.person_id),r=(local.size==="flat"?8:5.5+Math.sqrt(Math.max(0,metric?.degree??0))*1.6)*pos.s;
-        const pad=r*visual.extent(groupPaletteForColor.labels.get(p.person_id).shape)+12;
-        shown.get(g.key).points.push({x:pos.x,y:pos.y,pad});
-      }
-      host.innerHTML=[...shown.values()].map(({group:g,points:ps})=>{
-        const left=Math.min(...ps.map(p=>p.x-p.pad)),right=Math.max(...ps.map(p=>p.x+p.pad));
-        const top=Math.min(...ps.map(p=>p.y-p.pad))-7,bottom=Math.max(...ps.map(p=>p.y+p.pad))+13;
-        const w=right-left,h=bottom-top;
-        // Don't draw a giant near-plane outline when the camera is inside a cluster.
-        if(w>viewport.w*2||h>viewport.h*2||right<0||left>viewport.w||bottom<0||top>viewport.h)return "";
-        return `<g data-social-building-cluster="${esc(g.key)}"><rect class="v3-building-cluster-region" x="${left}" y="${top}" width="${w}" height="${h}" rx="16" fill="${g.color}" fill-opacity=".045" stroke="${g.color}" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/><text class="v3-building-cluster-label" x="${(left+right)/2}" y="${top-6}" text-anchor="middle">${esc(g.label)}</text></g>`;
-      }).join("");
-    }
     function updateGraph(rebuild=false){
       if(!svg||!svg.isConnected)return;
       const {edges,nodes,group}=graphData(),coords=new Map(nodes.map(n=>[n.person_id,project(world.get(n.person_id))]));
-      drawBuildingClusters(nodes,coords,group);
       const neighbors=new Set([local.focus]);
       edges.forEach(e=>{if(e.person_a_id===local.focus)neighbors.add(e.person_b_id);if(e.person_b_id===local.focus)neighbors.add(e.person_a_id);});
       const lineHost=svg.querySelector("[data-social-edges]"),nodeHost=svg.querySelector("[data-social-nodes]");
@@ -315,7 +320,7 @@ function createSocialAnalytics(){
     }
     function redraw(rebuild=false){if(frame)win.cancelAnimationFrame(frame);frame=win.requestAnimationFrame(()=>{frame=0;updateGraph(rebuild);});}
     function cancelFlight(){if(flight){win.cancelAnimationFrame(flight);flight=0;}}
-    function resetView(){cancelFlight();local.zoom=1/Math.max(1,local.spacing);local.panX=0;local.panY=0;local.yaw=-.38;local.pitch=.25;local.camTarget=[0,0,0];local.camDistance=3.7*Math.max(1,local.spacing);}
+    function resetView(){finishGrouping();cancelFlight();local.zoom=1/Math.max(1,local.spacing);local.panX=0;local.panY=0;local.yaw=-.38;local.pitch=.25;local.camTarget=[0,0,0];local.camDistance=3.7*Math.max(1,local.spacing);}
     function flyTo(id){
       cancelFlight();graphData();const target=world.get(id);if(!target||local.layout!=="3d"){updateGraph(false);return;}
       const from=local.camTarget.slice(),d0=local.camDistance,d1=Math.max(.65,Math.min(2.2,local.spacing*.7+0.45)),start=win.performance.now(),duration=reduced()?0:550;
@@ -325,15 +330,45 @@ function createSocialAnalytics(){
       step(start+(!duration?1:0));
     }
     function focusNode(id,force=false,history=true){
-      const next=byId.has(id)&&(force||local.focus!==id)?id:"";
+      finishGrouping();const next=byId.has(id)&&(force||local.focus!==id)?id:"";
       if(history&&local.focus&&local.focus!==next)local.history=[...local.history.slice(-99),local.focus];
       local.focus=next;local.groupFocus="";
       if(next&&local.layout==="3d")flyTo(next);else {cancelFlight();updateGraph(false);}
     }
     function setZoom(v){cancelFlight();local.zoom=clamp(v,local.layout==="3d"?.15:.25,local.layout==="3d"?12:8);if(local.layout==="3d")local.camDistance=3.7/local.zoom;redraw();}
-    function setSpacing(v){cancelFlight();local.spacing=clamp(Number(v)||1,.5,4);lastSpacing=null;graphData();
+    function setSpacing(v){finishGrouping();cancelFlight();local.spacing=clamp(Number(v)||1,.5,4);lastSpacing=null;graphData();
       if(local.focus&&local.layout==="3d"&&world.has(local.focus))local.camTarget=world.get(local.focus).slice();
       graphPanel.querySelector("[data-spacing-value]").textContent=local.spacing.toLocaleString("de-DE")+"×";updateGraph(false);}
+
+    function moveGroupedWorld(next){
+      // Keep yaw/pitch, camera distance and pan. If focused, follow that node's
+      // movement by the same offset rather than restarting the camera.
+      if(local.layout==="3d"&&local.focus&&world?.has(local.focus)&&next.has(local.focus)){
+        const before=world.get(local.focus),after=next.get(local.focus);
+        local.camTarget=local.camTarget.map((v,i)=>v+after[i]-before[i]);
+      }
+      world=next;
+    }
+    function finishGrouping(){
+      if(groupFrame){win.cancelAnimationFrame(groupFrame);groupFrame=0;}
+      if(groupMotion){moveGroupedWorld(groupMotion.to);groupMotion=null;}
+      svg?.removeAttribute("data-layout-transition");
+    }
+    function transitionGrouping(){
+      finishGrouping();cancelFlight();
+      const from=world;lastLayout=null;graphData();const to=world;world=from;
+      if(!from||reduced()){moveGroupedWorld(to);updateGraph(false);return;}
+      groupMotion={from,to};svg.setAttribute("data-layout-transition","true");
+      const start=win.performance.now(),duration=250;
+      function step(now){
+        if(!svg?.isConnected||!groupMotion){groupFrame=0;groupMotion=null;return;}
+        const t=Math.max(0,Math.min(1,(now-start)/duration)),q=t*t*(3-2*t);
+        if(t===1){finishGrouping();updateGraph(false);return;}
+        const next=new Map([...to].map(([id,b])=>{const a=from.get(id)||b;return [id,a.map((v,i)=>v+(b[i]-v)*q)];}));
+        moveGroupedWorld(next);updateGraph(false);groupFrame=win.requestAnimationFrame(step);
+      }
+      groupFrame=win.requestAnimationFrame(step);
+    }
 
     function graphEvents(){
       svg.addEventListener("pointerdown",e=>{
@@ -391,7 +426,7 @@ function createSocialAnalytics(){
       return {sub,allowed,controls};
     }
     function renderTab(){
-      if(frame){win.cancelAnimationFrame(frame);frame=0;}cancelFlight();resize?.disconnect();resize=null;
+      if(frame){win.cancelAnimationFrame(frame);frame=0;}finishGrouping();cancelFlight();resize?.disconnect();resize=null;
       svg=null;graphPanel=null;
       scope.querySelectorAll("[data-social-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.socialTab===local.tab)));
       if(local.tab==="graph"&&!graphAllowed){content.innerHTML=panel("Auswahl nicht ausgewiesen","Die Auswahl enthält eine zu kleine Anzahl an Kanten, beteiligten Personen oder verbleibenden Paaren. Bitte Filter anpassen.",unavailable());return;}
@@ -427,7 +462,8 @@ function createSocialAnalytics(){
       if(!Object.prototype.hasOwnProperty.call(local,k))return;
       local[k]=el.type==="checkbox"?el.checked:el.value;
       if(local.tab==="graph"){
-        if(k==="layout"||k==="clusterBuildings"){resetView();lastLayout=null;local.focus="";local.groupFocus="";local.history=[];}
+        if(k==="clusterBuildings"){transitionGrouping();return;}
+        if(k==="layout"){resetView();lastLayout=null;local.focus="";local.groupFocus="";local.history=[];}
         if(k==="color")local.groupFocus="";
         if(["ties","confirmed","hideIsolates","color"].includes(k))updateGraph(true);else updateGraph(false);
       }else{
