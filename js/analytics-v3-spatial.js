@@ -3,7 +3,7 @@
 function createSpatialAnalytics(){
   "use strict";
   const visual=typeof module==="object"&&module.exports?require("./analytics-v3-visual.js"):root.NXTVisualSystem;
-  const VERSION="v3-ap03-1",MIN=3,finite=v=>typeof v==="number"&&Number.isFinite(v);
+  const VERSION="v3-ap05-1",MIN=3,finite=v=>typeof v==="number"&&Number.isFinite(v);
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const num=(v,d=0)=>finite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
   const pct=v=>finite(v)?num(v*100,2)+" %":"–",pairKey=(a,b)=>a<b?a+"|"+b:b+"|"+a;
@@ -193,12 +193,11 @@ function createSpatialAnalytics(){
     const links=[...pairs].filter(([,e])=>enough(e.length,a.edges.length)&&support(e)>=MIN);
     const selected=rows.find(b=>b.id===prefs.focusBuilding);
     const x=500-500/prefs.zoom+prefs.panX,y=281.5-281.5/prefs.zoom+prefs.panY;
-    const map=`<div class="spatial-map-frame"><svg data-spatial-map viewBox="${x} ${y} ${1000/prefs.zoom} ${563/prefs.zoom}" tabindex="0" role="group" aria-label="Schematische Campuskarte. Keine metrischen Koordinaten. Pfeiltasten verschieben; Plus und Minus zoomen."><image href="../assets/nxt-campus-2_5d.webp" width="1000" height="563" preserveAspectRatio="xMidYMid meet"/><rect width="1000" height="563" fill="white" opacity=".14" pointer-events="none"/>${prefs.showLinks?links.map(([k,e])=>{const [a,b]=k.split("|").map(id=>byBuilding.get(id));return `<g class="spatial-link"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#00777E" stroke-width="${Math.min(8,2+Math.sqrt(e.length))}" stroke-dasharray="6 5" opacity=".78" vector-effect="non-scaling-stroke"/><title>${esc(a.label+" / "+b.label)}: ${num(e.length)} ungerichtete Beziehungen, keine Laufwege</title></g>`}).join(""):""}${prefs.showPlaces?(campus.meetingCandidates||[]).filter(p=>p.kind==="social").map(p=>{
+    const map=`<div class="spatial-map-frame"><svg data-spatial-map viewBox="${x} ${y} ${1000/prefs.zoom} ${563/prefs.zoom}" tabindex="0" role="group" aria-label="Schematische Campuskarte. Keine metrischen Koordinaten. Pfeiltasten verschieben; Plus und Minus zoomen."><image href="../assets/nxt-campus-2_5d.webp" width="1000" height="563" preserveAspectRatio="xMidYMid meet"/><rect width="1000" height="563" fill="white" opacity=".14" pointer-events="none"/>${prefs.showLinks?links.map(([k,e])=>{const [a,b]=k.split("|").map(id=>byBuilding.get(id));return `<g class="spatial-link"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#00777E" stroke-width="${Math.min(8,2+Math.sqrt(e.length))}" stroke-dasharray="6 5" opacity=".78" vector-effect="non-scaling-stroke"/><title>${esc(a.label+" / "+b.label)}: ${num(e.length)} ungerichtete Beziehungen, keine Laufwege</title></g>`}).join(""):""}${prefs.showPlaces?(campus.meetingCandidates||[]).map(p=>{
       // C7 identifies actual named campus destinations. C8 generic place labels
       // (parking, hallways, digital) must not be assigned to arbitrary pins.
       const ids=new Set((data.places||[]).filter(r=>byId.has(r.person_id)&&r.source_question==="C7"&&p.questionKeys.includes(r.question_key)&&r.place_key&&!r.label_unresolved).map(r=>r.person_id));
-      if(!enough(ids.size,n))return "";
-      return `<g class="spatial-place-pin" transform="translate(${p.x} ${p.y})"><rect x="-7" y="-7" width="14" height="14" rx="3" fill="#355B6D" stroke="white" stroke-width="2"/><text y="-12" text-anchor="middle">${esc(p.label)}</text><title>${esc(p.label)} · ${num(ids.size)} Nennende (C7); geschätzte Bildposition</title></g>`;
+      return `<g class="spatial-place-pin v3-campus-pin" data-spatial-site="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.label)} im Explorer öffnen" transform="translate(${p.x} ${p.y})"><rect x="-9" y="-9" width="18" height="18" rx="${p.kind==="arrival"?2:9}" fill="#355B6D" stroke="white" stroke-width="2"/><text y="-14" text-anchor="middle">${esc(p.number)} · ${esc(p.label)}</text><title>${esc(p.label)}${p.kind==="social"&&enough(ids.size,n)?" · "+num(ids.size)+" Nennende (C7)":""}; schematische Bildposition; Explorer öffnen</title></g>`;
     }).join(""):""}${rows.map(b=>{
       const active=b.id===prefs.focusBuilding,style=visual.building(b.id),c=style.color;
       return `<g class="spatial-building-pin" data-spatial-building="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.label)} auswählen" aria-pressed="${active}" transform="translate(${b.x} ${b.y})"><path class="spatial-building-symbol" data-shape="${style.shape}" d="${visual.path(style.shape)}" transform="scale(${active?21:17})" fill="${c}" stroke="#182D35" stroke-width="${active?3:1.6}" vector-effect="non-scaling-stroke"/><text y="4.5" text-anchor="middle" fill="${style.ink}" font-size="12" font-weight="750">${esc(b.id)}</text><rect x="-32" y="23" width="64" height="23" rx="6" fill="#fff" stroke="${c}"/><text y="38" text-anchor="middle" fill="#28434B" font-size="11" font-weight="700">${b.show?num(b.count)+" Pers.":"–"}</text></g>`;
@@ -206,7 +205,7 @@ function createSpatialAnalytics(){
     const floors=selected&&selected.show&&selected.count>=MIN?unique(selected.people.map(p=>p.floor??null)).sort().map(f=>({floor:f,count:selected.people.filter(p=>(p.floor??null)===f).length})).filter(f=>enough(f.count,selected.count)).map(f=>row(f.floor??"Etage unbekannt",num(f.count))).join(""):"";
     const overview=rows.map(b=>row(b.label,b.show?num(b.count)+" Personen":"–")).join("");
     const focus=selected?panel("Gebäudedetails · "+selected.id,"Bürostandort, nicht aktuelle Anwesenheit.",`<div class="v2-metric-list">${row("Personen",selected.show?num(selected.count):"–")}${row("Etagen",floors?"Gruppiert":"Nicht ausgewiesen")}${floors}</div>`):panel("Gebäudedetails","Gebäude auf der Karte auswählen.",note("Auswahl dient der Darstellung. Für eine neue Analysepopulation die globalen Gebäudefilter verwenden."));
-    return `${panel("Campus · 2,5D Übersicht","Vorhandene NXT-Illustration mit schematischen Positionen, keine Entfernungs- oder Wegekarte.",`<div class="social-checks">${check("showLinks","Gebäudeübergreifende Austauschbeziehungen",prefs.showLinks)}${check("showPlaces","Genannte Campusorte (C7)",prefs.showPlaces)}</div>${map}<div class="social-legend"><span><i class="social-line weak"></i> Austauschbeziehung (kein Laufweg)</span><span>● Bürogebäude</span><span>▪ Campusort · illustrative Position</span></div>${note("Die Bildkoordinaten und Gebäudehöhen sind nicht metrisch kalibriert. Eine gestrichelte Linie zeigt eine aggregierte soziale Beziehung, niemals einen Fußweg.")}`)}<div class="v2-grid">${panel("Bürostandorte","Personen nach konsolidierter Gebäudezuordnung.",`<div class="v2-metric-list">${overview}</div>`)}${focus}</div>${privacyNote()}`;
+    return `${panel("Campus · 2,5D Übersicht","Vorhandene NXT-Illustration mit schematischen Positionen, keine Entfernungs- oder Wegekarte.",`<div class="social-checks">${check("showLinks","Gebäudeübergreifende Austauschbeziehungen",prefs.showLinks)}${check("showPlaces","Öffentliche Campus- und Ankunftsorte",prefs.showPlaces)}</div>${map}<div class="social-legend"><span><i class="social-line weak"></i> Austauschbeziehung (kein Laufweg)</span><span>● Bürogebäude</span><span>▪ Campusort · illustrative Position</span></div>${note("Die Bildkoordinaten und Gebäudehöhen sind nicht metrisch kalibriert. Eine gestrichelte Linie zeigt eine aggregierte soziale Beziehung, niemals einen Fußweg.")}`)}<div class="v2-grid">${panel("Bürostandorte","Personen nach konsolidierter Gebäudezuordnung.",`<div class="v2-metric-list">${overview}</div>`)}${focus}</div>${privacyNote()}`;
   }
   function placesHtml(a,data,prefs){
     const n=a.persons.length,q=prefs.placeQuestion,p=aggregatePlaces(data,a,q);
@@ -244,7 +243,7 @@ function createSpatialAnalytics(){
   function mount(host,a,data,campus,prefs={}){
     const doc=host.ownerDocument,win=doc.defaultView;
     const local=Object.assign(prefs,{tab:"campus",matrixSort:"code",matrixSize:"normal",placeQuestion:"C2",focusBuilding:"",showLinks:true,showPlaces:true,zoom:1,panX:0,panY:0,modelVersion:"",routeFrom:"E16",routeTo:"E17",...prefs});
-    const tabs=[["campus","Campus & Gebäude"],["distance","Distanzmatrix"],["places","Infrastruktur & Orte"],["presence","Präsenz"],["routing","Wegenetz & R3"]];
+    const tabs=[["campus","Campus & Gebäude"],["explorer","Routen & Treffpunkte"],["distance","Distanzmatrix"],["places","Infrastruktur & Orte"],["presence","Präsenz"],["routing","Wegenetz & R3"]];
     host.innerHTML=`<div data-spatial="true"><p class="v2-scope">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare · importierte Modelldistanzen. Darstellungsfilter verändern keine Kennzahlen.</p><div class="panel social-tabbar" role="group" aria-label="Räumliche Analysebereiche">${tabs.map(([k,l])=>`<button type="button" class="btn" data-spatial-tab="${k}" aria-pressed="${local.tab===k}">${l}</button>`).join("")}</div><div data-spatial-content></div></div>`;
     const scope=host.querySelector("[data-spatial]"),content=scope.querySelector("[data-spatial-content]");
     let drag=null;
@@ -256,17 +255,21 @@ function createSpatialAnalytics(){
     function zoom(f){local.zoom=Math.max(1,Math.min(4,local.zoom*f));if(local.zoom===1){local.panX=0;local.panY=0;}setView();}
     function render(){
       scope.querySelectorAll("[data-spatial-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.spatialTab===local.tab)));
+      if(local.tab==="explorer"){content.innerHTML="<div data-campus-host></div>";root.NXTAnalyticsCampus.mount(content.firstElementChild,a,data,campus,local.explorer??={},router);return;}
+      if(local.explorer)local.explorer.expanded=false;
       content.innerHTML=local.tab==="campus"?campusHtml(a,data,campus,local):local.tab==="distance"?distancesHtml(a,data,local):local.tab==="places"?placesHtml(a,data,local):local.tab==="presence"?presenceHtml(a):routingHtml(a,data,local);
       const svg=content.querySelector("[data-spatial-map]");
       if(svg){
         setView();
-        svg.addEventListener("pointerdown",e=>{if(local.zoom<=1||e.target.closest("[data-spatial-building]")||e.button!==0&&e.pointerType==="mouse")return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,px:local.panX,py:local.panY};svg.setPointerCapture?.(e.pointerId);});
+        svg.addEventListener("pointerdown",e=>{if(local.zoom<=1||e.target.closest("[data-spatial-building],[data-spatial-site]")||e.button!==0&&e.pointerType==="mouse")return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,px:local.panX,py:local.panY};svg.setPointerCapture?.(e.pointerId);});
         svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const s=1000/local.zoom/Math.max(1,svg.getBoundingClientRect().width);local.panX=Math.max(-500,Math.min(500,drag.px-(e.clientX-drag.x)*s));local.panY=Math.max(-281.5,Math.min(281.5,drag.py-(e.clientY-drag.y)*s));setView();});
         for(const event of ["pointerup","pointercancel"])svg.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
       }
     }
     function selectBuilding(id){local.focusBuilding=local.focusBuilding===id?"":id;render();content.querySelector('[data-spatial-building="'+id+'"]')?.focus();}
+    function openSite(id){local.explorer={...(local.explorer||{}),mode:"site",site:id,expanded:false};local.tab="explorer";render();content.querySelector('[data-campus-site="'+id+'"]')?.focus();}
     scope.addEventListener("click",e=>{
+      const site=e.target.closest("[data-spatial-site]");if(site){openSite(site.dataset.spatialSite);return;}
       const tab=e.target.closest("[data-spatial-tab]");if(tab){local.tab=tab.dataset.spatialTab;render();return;}
       const b=e.target.closest("[data-spatial-building]");if(b){selectBuilding(b.dataset.spatialBuilding);return;}
       const c=e.target.closest("[data-spatial-action]");if(!c)return;
@@ -275,6 +278,7 @@ function createSpatialAnalytics(){
       else if(c.dataset.spatialAction==="reset-map"){local.zoom=1;local.panX=0;local.panY=0;setView();}
     });
     scope.addEventListener("keydown",e=>{
+      const site=e.target.closest("[data-spatial-site]");if(site&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openSite(site.dataset.spatialSite);return;}
       const b=e.target.closest("[data-spatial-building]");
       if(b&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectBuilding(b.dataset.spatialBuilding);return;}
       if(!e.target.matches("[data-spatial-map]"))return;
