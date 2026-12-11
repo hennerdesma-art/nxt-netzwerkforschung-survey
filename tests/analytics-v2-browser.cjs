@@ -117,13 +117,34 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await p.locator('[data-edge-key]').count(),3,'Undirected edges drawn once');
     await p.locator('[data-social-control="layout"]').selectOption('3d');
     assert.equal(await p.locator('[data-social-node]').count(),4);
+    if(V3){
+      const initial=await p.locator('[data-social-node="P001"]').getAttribute('transform');
+      await p.locator('[data-social-control="spacing"]').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('input',{bubbles:true}));});
+      assert.notEqual(await p.locator('[data-social-node="P001"]').getAttribute('transform'),initial);
+      assert.match(await p.locator('[data-spacing-value]').innerText(),/2×/);
+      await p.locator('[data-social-action="fit"]').click();
+    }
     await p.locator('[data-social-action="zoom-in"]').click();
     await p.locator('[data-social-action="fullscreen"]').click();
     await p.locator('.social-expanded[role="dialog"]').waitFor();
+    if(V3){
+      assert.ok(await p.evaluate(()=>{const r=document.querySelector('.social-expanded .social-viewport').getBoundingClientRect();return Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3;}),'Immersive viewport fills screen');
+      assert.equal(await p.locator('.social-expanded>.social-controls').isVisible(),false);
+      await p.locator('[data-social-action="toggle-tools"]').click();
+      assert.equal(await p.locator('.social-expanded .v3-explorer-controls').isVisible(),false);
+      await p.locator('[data-social-action="toggle-tools"]').click();
+    }
     await p.keyboard.press('Escape');
     assert.equal(await p.locator('.social-expanded').count(),0);
     await p.locator('[data-social-control="focus"]').selectOption(V3?'P001':'synthetic-0');
     assert.match(await p.locator('[data-social-focus]').innerText(),/P001/);
+    if(V3){
+      await p.waitForFunction(()=>{const el=document.querySelector('[data-social-node="P001"]');return el&&/^translate\(450(?:\.0+)? 280(?:\.0+)?\)$/.test(el.getAttribute('transform'));},{timeout:2000});
+      await p.locator('[data-social-action="next-node"]').click();
+      assert.match(await p.locator('[data-social-focus]').innerText(),/P002/);
+      await p.locator('[data-social-action="back-node"]').click();
+      assert.match(await p.locator('[data-social-focus]').innerText(),/P001/);
+    }
     await p.locator('[data-social-control="ties"]').selectOption('unknown');
     assert.equal(await p.locator('[data-edge-key]').count(),1,'Unknown B3 remains an unweighted edge');
     await p.locator('[data-social-tab="matrix"]').click();
