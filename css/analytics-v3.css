@@ -1,0 +1,18 @@
+/* V3 | accessible visual encodings; do not override V1/V2. */
+.nxt-v3 .v3-symbol{display:inline-block;width:19px;height:19px;flex:none;vertical-align:middle}
+.nxt-v3 .social-node-circle{stroke:#182d35;stroke-width:1.6}
+.nxt-v3 .social-node:focus-visible .social-node-circle{stroke:#111;stroke-width:3}
+.nxt-v3 .social-node-ring{stroke:#182d35;stroke-width:2}
+.nxt-v3 .spatial-building-pin:focus-visible .spatial-building-symbol{stroke:#000;stroke-width:4}
+.nxt-v3 .social-edge{stroke:#243b49}
+.nxt-v3 .social-edge.weak{stroke:#536775;stroke-dasharray:5 3}
+.nxt-v3 .social-edge.unknown{stroke:#536775;stroke-dasharray:1.5 4}
+.nxt-v3 .social-line{border-color:#243b49}
+.nxt-v3 .social-line.weak,.nxt-v3 .social-line.unknown{border-color:#536775}
+.nxt-v3 .socio-fill-internal{background:#0072B2}
+.nxt-v3 .socio-fill-external{background:#E69F00;border:1px solid #6f4a00}
+.nxt-v3 .social-matrix td.present[data-level="8"],.nxt-v3 .social-matrix td.present[data-level="9"]{background:#86b6db;color:#0c243a}
+.nxt-v3 .social-matrix td.present[data-level="10"],.nxt-v3 .spatial-matrix td.known[data-distance-class="1"]{background:#0072B2;color:#fff}
+.nxt-v3 .spatial-matrix td.known[data-distance-class="2"]{background:#85b4db;color:#132b3b}
+.nxt-v3 .spatial-matrix td.known[data-distance-class="3"]{background:#c9dfee;color:#132b3b}
+.nxt-v3 .spatial-matrix td.known[data-distance-class="4"]{background:#edf5fa;color:#132b3b}
