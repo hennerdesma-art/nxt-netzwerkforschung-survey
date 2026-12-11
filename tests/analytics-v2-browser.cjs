@@ -306,6 +306,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.v2-nav [data-route="models"]').click();
     await text(p,'#v2-heading','Statistical Models');
     await p.getByRole('heading',{name:'Modellgrundlage',exact:true}).waitFor();
+    if(V3){assert.match(await p.locator('[data-science-gates]').innerText(),/Vollständig validierte R3-Paarwerte\s+Ausstehend/);assert.match(await p.locator('[data-science-gates]').innerText(),/Nicht ausreichend besetzt/);}
     assert.match(await p.locator('[data-model-content]').innerText(),/Vollständiges H01-Modell\s+Gesperrt/);
     await p.locator('[data-model-tab="ergm"]').click();
     assert.match(await p.locator('[data-model-content]').innerText(),/Keine zum aktuellen Datenstand passende/);
@@ -344,6 +345,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'#v2-heading','Data Quality & Export');
     await p.getByRole('heading',{name:'Strukturelle Datenvalidierung',exact:true}).waitFor();
     assert.match(await p.locator('[data-quality-content]').innerText(),/Strukturelle Prüfungen bestanden/);
+    if(V3){assert.match(await p.locator('[data-v3-review]').innerText(),/Pseudonyme eindeutig\s+Bestanden/);assert.match(await p.locator('[data-v3-review]').innerText(),/Fachliche Abnahme · Henner \+ Geo/);}
     await p.locator('[data-quality-tab="privacy"]').click();
     assert.match(await p.locator('[data-quality-content]').innerText(),/Pseudonymisierte Daten sind keine anonymen Daten/);
     await p.locator('[data-quality-tab="export"]').click();
@@ -390,6 +392,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile spatial matrix stays in scrolling region');
     await p.locator('[data-spatial-tab="campus"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile campus map must not overflow');
+    if(V3){await p.locator('[data-spatial-tab="explorer"]').click();assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile Campus Explorer must not overflow');}
     await p.locator('.v2-nav [data-route="socio-spatial"]').click();
     await p.locator('[data-socio-tab="distance"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile socio-spatial charts must not overflow');
