@@ -158,7 +158,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.match(await p.locator('[data-social-content]').innerText(),/keine personenbezogene Rangliste/);
     await p.locator('[data-social-tab="homophily"]').click();
     await p.getByRole('heading',{name:'E-I-Index · K10'}).waitFor();
-    if(V3){assert.equal(await p.locator('[data-social-control="employeeGroup"]').inputValue(),'Statusgruppe 01');assert.ok(await p.locator('[data-metric-definition="K9"]').count()>0);await p.locator('[data-social-tab="glossary"]').click();await p.getByRole('heading',{name:'Kennzahlenlexikon',exact:true}).waitFor();assert.ok(await p.locator('.v3-glossary article').count()>=20);}
+    if(V3){assert.equal(await p.locator('[data-social-control="employeeGroup"]').inputValue(),'Statusgruppe 01');assert.ok(await p.locator('[data-metric-definition="K9"]').count()>0);await p.locator('[data-social-tab="glossary"]').click();await p.getByRole('heading',{name:'Kennzahlenlexikon',exact:true}).waitFor();assert.ok(await p.locator('.v3-glossary article').count()>=20);await p.locator('[data-social-tab="homophily"]').click();}
     assert.match(await p.locator('[data-social-content]').innerText(),/1\.000/);
     await p.locator('[data-social-tab="clusters"]').click();
     await p.getByRole('heading',{name:'Clusteranalyse · K18'}).waitFor();
