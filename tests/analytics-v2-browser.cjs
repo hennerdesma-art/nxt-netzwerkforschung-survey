@@ -130,6 +130,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     if(V3){
       assert.ok(await p.evaluate(()=>{const r=document.querySelector('.social-expanded .social-viewport').getBoundingClientRect();return Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3;}),'Immersive viewport fills screen');
       assert.equal(await p.locator('.social-expanded>.social-controls').isVisible(),false);
+      assert.equal(await p.locator('[data-social-control="clusterBuildings"]').isVisible(),true);
       await p.locator('[data-social-action="toggle-tools"]').click();
       assert.equal(await p.locator('.social-expanded .v3-explorer-controls').isVisible(),false);
       await p.locator('[data-social-action="toggle-tools"]').click();
@@ -169,6 +170,38 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await text(p,'[data-kpi="N"]','4');
     await p.locator('[data-action="reset"]').first().click();
     await text(p,'[data-kpi="N"]','8');
+    if(V3){
+      await p.locator('.v2-nav [data-route="social"]').click();
+      await p.locator('[data-social-svg]').waitFor();
+      await p.locator('[data-social-control="layout"]').selectOption('force');
+      const readEdges=()=>p.locator('[data-edge-key]').evaluateAll(els=>els.map(e=>e.dataset.edgeKey).sort());
+      const originalEdges=await readEdges();
+      assert.equal(originalEdges.length,10);
+      await p.locator('[data-social-control="clusterBuildings"]').check();
+      assert.equal(await p.locator('[data-social-building-cluster]').count(),2);
+      assert.match(await p.locator('[data-social-building-cluster="16"]').textContent(),/Gebäude 16/);
+      assert.match(await p.locator('[data-social-building-cluster="21"]').textContent(),/Gebäude 21/);
+      assert.equal(await p.locator('[data-social-node]').count(),8);
+      assert.deepEqual(await readEdges(),originalEdges,'Building grouping retains every edge');
+      const separated=await p.evaluate(()=>{
+        const coord=id=>Number(document.querySelector('[data-social-node="'+id+'"]').getAttribute('transform').match(/translate\(([^ ]+)/)[1]);
+        const xs=Array.from({length:8},(_,i)=>coord('P'+String(i+1).padStart(3,'0')));
+        return Math.min(...xs.slice(0,4))>Math.max(...xs.slice(4))||Math.max(...xs.slice(0,4))<Math.min(...xs.slice(4));
+      });
+      assert.equal(separated,true,'Distinct building clusters spatially separated in 2D');
+      await p.locator('[data-social-control="color"]').selectOption('discipline');
+      assert.equal(await p.locator('[data-social-building-cluster]').count(),2,'Grouping is independent of node coloring');
+      await p.locator('[data-social-control="color"]').selectOption('building');
+      await p.locator('[data-social-control="layout"]').selectOption('3d');
+      assert.equal(await p.locator('[data-social-control="clusterBuildings"]').isChecked(),true);
+      assert.equal(await p.locator('[data-social-building-cluster]').count(),2);
+      assert.deepEqual(await readEdges(),originalEdges);
+      await p.locator('[data-social-control="clusterBuildings"]').uncheck();
+      assert.equal(await p.locator('[data-social-building-cluster]').count(),0);
+      assert.deepEqual(await readEdges(),originalEdges);
+      await p.locator('.v2-nav [data-route="overview"]').click();
+      await text(p,'[data-kpi="K2"]','10');
+    }
     await p.locator('[data-multi="topics"] summary').click();
     await p.locator('[data-multi="topics"] label').filter({hasText:'Forschung'}).locator('input').check();
     await text(p,'[data-kpi="P"]','28');
