@@ -346,7 +346,8 @@
       const p=currentPage();
       if(p[0]==="quality"){
         if(!win.NXTAnalyticsQuality?.mount||!win.NXTAnalyticsModels)throw Error("Quality module missing");
-        win.NXTAnalyticsQuality.mount(host,state.data,engine,win.NXTAnalyticsModels,authorizeResearchExport,state.mode);return;
+        win.NXTAnalyticsQuality.mount(host,state.data,engine,win.NXTAnalyticsModels,authorizeResearchExport,state.mode);
+        host.insertAdjacentHTML("afterbegin",win.NXTAnalyticsReview.html(state.data));return;
       }
       const a=engine.analyze(state.data,p[0]==="models"?{permutations:false}:{...analysisOptions(),permutations:p[0]==="social"});
       if(p[0]==="social"&&cohortAllowed(a)){
