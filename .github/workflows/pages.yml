@@ -45,6 +45,8 @@ jobs:
           node tests/analytics-v3-campus-smoke.cjs
           node --check js/analytics-v3-glossary.js
           node tests/analytics-v3-glossary-smoke.cjs
+          node --check js/analytics-v3-science.js
+          node tests/analytics-v3-science-smoke.cjs
           node tests/analytics-v2-smoke.js
           node --check js/analytics-v2-social.js
           node tests/analytics-v2-social-smoke.cjs
