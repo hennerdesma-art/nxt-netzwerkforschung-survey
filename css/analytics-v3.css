@@ -16,3 +16,6 @@
 .nxt-v3 .spatial-matrix td.known[data-distance-class="2"]{background:#85b4db;color:#132b3b}
 .nxt-v3 .spatial-matrix td.known[data-distance-class="3"]{background:#c9dfee;color:#132b3b}
 .nxt-v3 .spatial-matrix td.known[data-distance-class="4"]{background:#edf5fa;color:#132b3b}
+.nxt-v3 .social-matrix td.present[data-level="2"],.nxt-v3 .social-matrix td.present[data-level="3"]{background:#edf5fa;color:#132b3b}
+.nxt-v3 .social-matrix td.present[data-level="4"],.nxt-v3 .social-matrix td.present[data-level="5"]{background:#d9e8f3;color:#132b3b}
+.nxt-v3 .social-matrix td.present[data-level="6"],.nxt-v3 .social-matrix td.present[data-level="7"]{background:#b4d2e8;color:#132b3b}
