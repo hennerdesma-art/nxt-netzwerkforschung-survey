@@ -33,6 +33,9 @@ jobs:
           node --check js/analytics-v2.js
           node --check js/analytics-v2-ui.js
           node --check js/analytics-v3-ui.js
+          node --check js/analytics-v3-data.js
+          node --check js/raw-interview-export.js
+          node tests/raw-interview-export-smoke.cjs
           node tests/analytics-v2-smoke.js
           node --check js/analytics-v2-social.js
           node tests/analytics-v2-social-smoke.cjs
