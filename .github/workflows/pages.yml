@@ -39,6 +39,8 @@ jobs:
           node --check js/analytics-v3-social.js
           node --check js/analytics-v3-spatial.js
           node tests/analytics-v3-visual-smoke.cjs
+          node --check js/analytics-v3-camera.js
+          node tests/analytics-v3-camera-smoke.cjs
           node tests/analytics-v2-smoke.js
           node --check js/analytics-v2-social.js
           node tests/analytics-v2-social-smoke.cjs
