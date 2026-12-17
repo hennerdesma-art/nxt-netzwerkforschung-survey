@@ -173,6 +173,22 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     if(V3){
       await p.locator('.v2-nav [data-route="social"]').click();
       await p.locator('[data-social-svg]').waitFor();
+      const consent=p.locator('[data-social-consent]');
+      const excel=p.locator('[data-social-download="xlsx"]');
+      assert.ok(await excel.isDisabled());
+      await consent.check();
+      const [book]=await Promise.all([p.waitForEvent('download',{timeout:10000}),excel.click()]);
+      const xlsx=fs.readFileSync(await book.path());
+      assert.equal(xlsx.readUInt32LE(0),0x04034b50);
+      for(const token of ['Adjazenzmatrix','Gewichtete Adjazenzmatrix','Network Metrics','Kennzahlenlexikon','Homophilie','Clusteranalyse','outlineLevel="1"','state="frozen"','autoFilter','Nur für das vollständige Standardnetz verfügbar.'])assert.ok(xlsx.includes(token),token);
+      assert.ok(!xlsx.includes('synthetic-'));
+      const [socialFile]=await Promise.all([p.waitForEvent('download',{timeout:10000}),p.locator('[data-social-download="csv"]').click()]);
+      const rows=fs.readFileSync(await socialFile.path(),'utf8').trim().split(/\r?\n/);
+      assert.equal(rows.filter(x=>x.startsWith('"Adjazenzmatrix",')).length,64);
+      assert.equal(rows.filter(x=>x.startsWith('"Adjazenzmatrix",')&&x.endsWith(',1,')).length,20);
+      assert.ok(rows.some(x=>x.includes('"K3","Wert",0.357142857')));
+      assert.ok(!rows.some(x=>x.includes('synthetic-')));
+      await consent.uncheck();
       await p.locator('[data-social-control="layout"]').selectOption('force');
       const readEdges=()=>p.locator('[data-edge-key]').evaluateAll(els=>els.map(e=>e.dataset.edgeKey).sort());
       const originalEdges=await readEdges();

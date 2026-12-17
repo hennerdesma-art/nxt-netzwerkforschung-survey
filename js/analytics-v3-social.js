@@ -158,9 +158,7 @@ function createSocialAnalytics(){
     const allowed=s.n>=MIN&&enough(s.n,validTotal);
     return `<div class="v2-metric-list">${row("Minimum",allowed?num(s.min,digits):"–")}${row("Median",allowed?num(s.median,digits):"–")}${row("Maximum",allowed?num(s.max,digits):"–")}${row("Mittelwert",allowed?num(s.mean,digits):"–")}</div>`;
   }
-  function networkMetrics(a){
-    const m=a.metrics,p=a.population,validEdges=knownRate(p.edges,p.eligiblePairs)&&(!p.edges||support(a.edges)>=MIN);
-    const f=m.K7,validFreq=validEdges&&enough(f.n,p.edges),validDegree=validEdges&&a.nodes.length>=MIN;
+  function metricDistributions(a){
     const b3=[1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>({label:num(v,v%1?1:0),lo:v,hi:v+.5}));
     const maxDegree=Math.max(0,...a.nodes.map(n=>n.degree));
     const step=Math.max(1,Math.ceil((maxDegree+1)/6)),degreeBins=Array.from({length:Math.max(1,Math.ceil((maxDegree+1)/step))},(_,i)=>({label:i*step===i*step+step-1?num(i*step):num(i*step)+"–"+num(i*step+step-1),lo:i*step,hi:(i+1)*step}));
@@ -168,11 +166,22 @@ function createSocialAnalytics(){
     const strengthMax=Math.max(1,...a.nodes.map(n=>Number.isFinite(n.strength)?n.strength:0));
     const sw=Math.max(1,Math.ceil(strengthMax/6));
     const strengthBins=Array.from({length:Math.ceil(strengthMax/sw)},(_,i)=>({label:num(i*sw)+"–"+num((i+1)*sw),lo:i*sw,hi:(i+1)*sw,last:i===Math.ceil(strengthMax/sw)-1}));
+    return {
+      K6:histogram(a.nodes.map(n=>n.degree),degreeBins),
+      K7:histogram(a.edges.map(e=>weight(a,e)),b3),
+      K16:histogram(a.nodes.map(n=>n.betweenness),betweenBins),
+      K17:histogram(a.nodes.map(n=>n.strength),strengthBins)
+    };
+  }
+  function networkMetrics(a){
+    const m=a.metrics,p=a.population,validEdges=knownRate(p.edges,p.eligiblePairs)&&(!p.edges||support(a.edges)>=MIN);
+    const f=m.K7,validFreq=validEdges&&enough(f.n,p.edges),validDegree=validEdges&&a.nodes.length>=MIN;
+    const distributions=metricDistributions(a);
     const summary=panel("Netzwerkstruktur · K2–K4, K12–K15","Ungerichtetes Netz gemäß aktiver Analyseauswahl. Erreichbare Pfade werden ungewichtet berechnet.",`<div class="v2-metric-list">${row("K2 · Kanten",validEdges?num(p.edges):"–")}${row("K3 · Dichte",validEdges?pct(m.K3.value):"–")}${row("K4 · Bestätigungsquote",knownRate(m.K4.numerator,m.K4.denominator)?pct(m.K4.value):"–")}${row("K12 · Transitivität",validEdges&&m.K12.triples>=MIN?pct(m.K12.value):"–")}${row("K13 · Degree-Zentralisierung",validDegree?pct(m.K13.value):"–")}${row("K14 · Komponenten",validDegree&&(m.K14.components===1||m.K14.components>=MIN)?num(m.K14.components):"–")}${row("K14 · Isolierte",validDegree&&knownRate(m.K14.isolates,p.persons)?num(m.K14.isolates):"–")}${row("K15 · Mittlere Pfadlänge",validDegree&&m.K15.reachablePairs>=MIN?num(m.K15.meanPath,2)+" Schritte":"–")}${row("K15 · Durchmesser größte Komponente",validDegree&&m.K14.componentSizes[0]>=MIN?num(m.K15.diameter)+" Schritte":"–")}${row("K15 · Nicht erreichbare Paare",validDegree&&knownRate(p.possiblePairs-m.K15.reachablePairs,p.possiblePairs)?pct(m.K15.unreachableShare):"–")}</div>`);
-    const degree=panel("Kontaktzahl · K6","Anzahl ungerichteter Kontakte je Person; isolierte Personen bleiben enthalten.",validDegree?binsHtml(histogram(a.nodes.map(n=>n.degree),degreeBins))+statsHtml(m.K6,p.persons,1):unavailable());
-    const freq=panel("Austauschhäufigkeit · K7","Mittelwert oder Maximum gemäß Analysemodus. Fehlende B3-Werte werden nicht als 0 gewertet.",validFreq?binsHtml(histogram(a.edges.map(e=>weight(a,e)),b3))+statsHtml(f,p.edges,2):unavailable());
-    const between=panel("Betweenness · K16","Anteil kürzester Wege durch eine Person, normiert auf 0–1. Nur Verteilung, keine personenbezogene Rangliste.",validDegree?binsHtml(histogram(a.nodes.map(n=>n.betweenness),betweenBins))+statsHtml(m.K16,p.persons,3):unavailable());
-    const st=panel("Stärke · K17","Summe beobachteter B3-Kantengewichte je Person. Kanten ohne B3 werden nur für diese gewichtete Auswertung ausgelassen; Teilwerte sind keine vollständige Stärke.",validDegree&&enough(m.K17.n,p.persons)?binsHtml(histogram(a.nodes.map(n=>n.strength),strengthBins))+statsHtml(m.K17,p.persons,2)+row("Knoten mit unvollständiger Gewichtsabdeckung",knownRate(m.K17.nodesWithIncompleteWeights,p.persons)?num(m.K17.nodesWithIncompleteWeights):"–"):unavailable());
+    const degree=panel("Kontaktzahl · K6","Anzahl ungerichteter Kontakte je Person; isolierte Personen bleiben enthalten.",validDegree?binsHtml(distributions.K6)+statsHtml(m.K6,p.persons,1):unavailable());
+    const freq=panel("Austauschhäufigkeit · K7","Mittelwert oder Maximum gemäß Analysemodus. Fehlende B3-Werte werden nicht als 0 gewertet.",validFreq?binsHtml(distributions.K7)+statsHtml(f,p.edges,2):unavailable());
+    const between=panel("Betweenness · K16","Anteil kürzester Wege durch eine Person, normiert auf 0–1. Nur Verteilung, keine personenbezogene Rangliste.",validDegree?binsHtml(distributions.K16)+statsHtml(m.K16,p.persons,3):unavailable());
+    const st=panel("Stärke · K17","Summe beobachteter B3-Kantengewichte je Person. Kanten ohne B3 werden nur für diese gewichtete Auswertung ausgelassen; Teilwerte sind keine vollständige Stärke.",validDegree&&enough(m.K17.n,p.persons)?binsHtml(distributions.K17)+statsHtml(m.K17,p.persons,2)+row("Knoten mit unvollständiger Gewichtsabdeckung",knownRate(m.K17.nodesWithIncompleteWeights,p.persons)?num(m.K17.nodesWithIncompleteWeights):"–"):unavailable());
     return `<div class="v2-grid">${summary}${degree}${freq}${between}${st}</div>${note("K12: 3 × Dreiecke / verbundene Zweierketten. K13: normierte Degree-Abweichungen. K15: kürzeste Wege nur über vorhandene Kanten. Kleine Zellen werden nicht einzeln ausgewiesen.")}`;
   }
   function homophily(a,field){
@@ -442,7 +451,7 @@ function createSocialAnalytics(){
     });
     renderTab();
   }
-  return Object.freeze({VERSION,groupPalette,matrixData,mixingData,histogram,layout,buildingLayout,mount});
+  return Object.freeze({VERSION,groupPalette,matrixData,mixingData,histogram,metricDistributions,layout,buildingLayout,mount});
 }
 const api=createSocialAnalytics();if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTAnalyticsSocial=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -164,19 +164,19 @@
       const after=await checkMember();
       if(generation!==state.generation)return;
       if(after.kind!=="ok"||after.userId!==access.userId){clearProtected(after.kind==="ok"?"login":after.kind,after.message);return;}
-      state.data=data;state.loadedAt=new Date();state.loading=false;
+      state.role=after.role;state.data=data;state.loadedAt=new Date();state.loading=false;
       renderShell();
     }catch(_err){
       if(generation!==state.generation)return;
       clearProtected("error","Die Anmeldung oder Analysedaten konnten nicht vollständig geprüft werden. Bitte Netzwerkverbindung kontrollieren und erneut versuchen.");
     }finally{if(generation===state.generation)state.loading=false;}
   }
-  async function authorizeResearchExport(snapshot,identityOnly=false){
+  async function authorizeResearchExport(snapshot,identityOnly=false,page="quality"){
     const generation=state.generation,userId=state.userId;
-    if(!state.data||state.loading||state.signingOut||currentPage()[0]!=="quality")throw Error("No active export context");
+    if(!state.data||state.loading||state.signingOut||currentPage()[0]!==page)throw Error("No active export context");
     const verify=async()=>{
       const a=await checkMember();
-      if(generation!==state.generation||!state.data||state.userId!==userId||currentPage()[0]!=="quality")throw Error("Export context changed");
+      if(generation!==state.generation||!state.data||state.userId!==userId||currentPage()[0]!==page)throw Error("Export context changed");
       if(a.kind!=="ok"||a.userId!==userId){
         clearProtected(a.kind==="ok"?"login":a.kind,a.message);
         throw Error("Membership revoked");
@@ -202,7 +202,7 @@
       if(access.kind!=="ok"||access.userId!==state.userId){
         clearProtected(access.kind==="ok"?"login":access.kind,access.message);
         if(access.kind==="ok")await refresh();
-      }
+      }else if(state.role!==access.role){state.role=access.role;renderResults();}
     }catch(_err){if(generation===state.generation)clearProtected("error","Die Zugriffsberechtigung konnte nicht erneut geprüft werden.");}
     finally{if(generation===state.generation)state.checking=false;}
   }
@@ -352,7 +352,16 @@
       const a=engine.analyze(state.data,p[0]==="models"?{permutations:false}:{...analysisOptions(),permutations:p[0]==="social"});
       if(p[0]==="social"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSocial?.mount)throw Error("Social analytics module missing");
-        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,state.mode==="standard"?state.modelPrefs.clusterResult:null,state.data,engine);
+        const snapshot=state.data,cluster=state.mode==="standard"?state.modelPrefs.clusterResult:null;
+        win.NXTAnalyticsSocial.mount(host,a,state.socialPrefs,cluster,snapshot,engine);
+        const filters=state.mode==="explore"?activeEntries().flatMap(([key,value])=>{
+          const f=fields.find(x=>x.key===key);
+          return f?[[f.label,selectedNames(f,value).join(", ")]]:[];
+        }):[];
+        win.NXTSocialExport?.mount(host,a,{admin:state.role==="admin",mode:state.mode,cluster,filters,prefs:state.socialPrefs},async()=>{
+          const fresh=await authorizeResearchExport(snapshot,false,"social");
+          if(!win.NXTAnalyticsQuality.inspect(fresh,engine).ok)throw Error("quality");
+        });
       }else if(p[0]==="spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSpatial?.mount)throw Error("Spatial analytics module missing");
         win.NXTAnalyticsSpatial.mount(host,a,state.data,win.NXTCampusData,state.spatialPrefs);
