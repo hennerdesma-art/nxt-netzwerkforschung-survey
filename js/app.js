@@ -764,7 +764,7 @@
             <button type="button" class="btn btn-primary" data-action="export-matrix" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
             <button type="button" class="btn btn-light" data-action="export-matrix" data-format="tsv" ${canExport?'':'disabled'}>${icon('download')} TSV (.tsv)</button>
           </div>
-          <p style="margin:12px 0 0">Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe und „Entfällt“ keinen Gebäudebezug. Für Gebäude D gilt in der Auswertung durchgehend EG.</p>
+          <p style="margin:12px 0 0">Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe und „Entfällt“ keinen Gebäudebezug. Fehlende Etagen werden nach Hausregeln ergänzt: D = EG, 21 = OG1, sonst Büroetage; ausdrücklich genannte Etagen bleiben erhalten.</p>
         </div>
       </section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
   }
@@ -1236,7 +1236,7 @@
       await checkAccess();
       const [people,places,interviews,answers]=await Promise.all([
         pages(()=>db.from('analytics_v2_persons').select('person_id,person_code,building,room,floor,interview_version',{count:'exact'}).order('person_code')),
-        pages(()=>db.from('analytics_v2_places').select('person_code,source_question,question_key,occurrence,building,floor,room,place_label',{count:'exact'})
+        pages(()=>db.from('analytics_v2_places').select('person_code,source_question,question_key,occurrence,building,floor,room,place_label,floor_basis',{count:'exact'})
           .in('source_question',['C2','C6','C7','C8']).order('person_code').order('question_key').order('occurrence')),
         pages(()=>db.from('interviews').select('id,person_id,version',{count:'exact'}).eq('status','completed').order('id')),
         pages(()=>db.from('answers').select('interview_id,question_key,answer',{count:'exact'}).in('question_key',matrix.extraKeys).order('interview_id').order('question_key'))

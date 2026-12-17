@@ -12,7 +12,7 @@
   const extraKeys=['C7_Sonstige_Text','C7_Sonstige2_Text','C8_Sonstige_Text',
     'C8_RZ','C8_Aula','C8_Drucker'];
   const building=b=>b==='D (Alice-Salomon-Haus)'?'D':b==='anderes Gebäude'?null:b;
-  const site=(b,f,detail='')=>[building(b)||OPEN,building(b)==='D'?'EG':f||OPEN,detail];
+  const site=(b,f,detail='')=>[building(b)||OPEN,f||(building(b)==='D'?'EG':OPEN),detail];
   // Never publish arbitrary interview text. Extract recognized campus references only.
   function other(value){
     const t=typeof value==='string'?value.trim():'';
@@ -30,16 +30,24 @@
   }
   function locate(p,office,notes){
     const key=p.question_key, kind=key.split('_')[1],label=p.place_label||'';
+    const floor=p.floor_basis==='multiple_floors_reported'?'Mehrere Etagen':p.floor;
+    const defaultFloor=b=>building(b)==='D'?'EG':building(b)==='21'?'OG1':/^\d+$/.test(building(b)||'')?office.floor:null;
     if(p.source_question==='C2'||p.source_question==='C6'){
       const detail=p.room||(/^(?:EG|UG1?|OG[12])$/.test(label)?'':label);
       const b=building(p.building)||label.match(/^Gebäude (\d+)\b/)?.[1];
-      const f=p.floor||(/^(?:EG,|Postraum EG$|EG$)/.test(label)?'EG':null);
+      const f=floor||(/^(?:EG,|Postraum EG$|EG$)/.test(label)?'EG':null)||defaultFloor(b);
       return site(b,f,detail);
     }
     if(kind==='Buero')return site(office.building,office.floor,office.room);
-    if(kind.startsWith('Sonstige'))return other(notes?.get(key+'_Text'));
+    if(kind.startsWith('Sonstige')){
+      const [b,f,detail]=other(notes?.get(key+'_Text'));
+      if(b==='Entfällt')return [b,f,detail];
+      const resolved=building(p.building)||(b===OPEN?null:b);
+      return site(resolved,floor||(f!==OPEN?f:null)||defaultFloor(resolved),detail);
+    }
     if(['Wege','Digital','Parkplatz'].includes(kind))return ['Entfällt','Entfällt',''];
-    return site(campusBuildings[kind]||p.building,p.floor);
+    const b=campusBuildings[kind]||p.building;
+    return site(b,floor||defaultFloor(b));
   }
   function create(people,places,extras=[]){
     const byCode=new Map(),byId=new Map(),slots=new Map();

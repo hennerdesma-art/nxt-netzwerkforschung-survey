@@ -6,7 +6,7 @@
     "Die Exporte verwenden die aktuellen Interviewdaten aus Supabase.": "Exports use the current interview data from Supabase.",
   "Gebäude- und Treffpunktmatrix": "Building and meeting point matrix",
   "Eine Zeile pro Person mit Büro und allen genannten Orten aus C2, C6, C7 und C8. Jeder Standort hat eigene Spalten für Gebäude und Etage.": "One row per person with their office and all locations reported in C2, C6, C7 and C8. Each location has separate building and floor columns.",
-  "Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe und „Entfällt“ keinen Gebäudebezug. Für Gebäude D gilt in der Auswertung durchgehend EG.": "Blank means no mention, “Offen” means missing and “Entfällt” means not applicable. Building D is assigned to the ground floor (EG) throughout the analysis.",
+  "Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe und „Entfällt“ keinen Gebäudebezug. Fehlende Etagen werden nach Hausregeln ergänzt: D = EG, 21 = OG1, sonst Büroetage; ausdrücklich genannte Etagen bleiben erhalten.": "Blank means no mention, “Offen” means missing and “Entfällt” means not applicable. Missing floors are assigned by house rules: D = EG, 21 = OG1, otherwise the office floor; explicitly reported floors are retained.",
   "Gebäude- und Treffpunktmatrix erstellt.": "Building and meeting point matrix created.",
   "Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.": "Matrix export failed. Check permissions and data.",
     "PDF herunterladen":"Download PDF",
