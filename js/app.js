@@ -755,8 +755,18 @@
   function renderExport(){
     const c=counts(),canExport=state.member?.role==='admin';
     const sheets=[['Gesamt_Personen','Codierte Antworten: eine Zeile je Person, wie im Original'],['Gesamt_Netzwerk','B1–B6: alle möglichen Personenpaare, inkl. Nullkanten'],['Codebuch','Originalvariablen und Kodierung aus Excel V7'],['Persons','Personenmerkmale, ID, Rolle, Geb\u00e4ude, B\u00fcro'],['Interviews','Interviewer, Zeitpunkt, Status und Version'],['Answers','Frage / Antwort je Interview'],['Edges','Gerichtete Netzwerkkanten mit Frequenz, Art und Inhalt'],['Locations','Weitere Orte und Aufenthaltsfrequenzen'],['Nodes','Gephi-taugliche Knotenliste'],['Datenqualitaet','Offene Angaben und Erhebungsstatus']];
-    return pageHead('Daten & Auswertung','Datenexport','Lade die gemeinsamen Interviewdaten als Excel-Arbeitsmappe herunter. Die Daten werden direkt aus Supabase gelesen.')+
-      `<div class="export-grid"><div><section class="export-feature"><div class="feature-icon">${icon('download',27)}</div><div><span class="eyebrow">Wissenschaftlicher Export</span><h2>Ein Download. Alle Daten.</h2><p>Der Excel-Export enth\u00e4lt Personen, die Originalantworten, r\u00e4umliche Informationen und gerichtete Netzwerkbeziehungen in getrennten Tabellenbl\u00e4ttern.</p><button class="btn btn-primary" data-action="export-xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx) herunterladen</button><div style="margin-top:16px"><button type="button" class="btn btn-light" data-action="export-pseudonymised" ${canExport?'':'disabled'}>${icon('download')} Pseudonymisierter Interviewdatenabzug (.json)</button><p class="small" style="margin-top:8px">Originale strukturierte Antworten und gerichtete Nennungen; Freitexte, Namen, exakte Zeitangaben und Raumbezeichnungen werden entfernt oder kodiert. Kein anonymisierter Veröffentlichungsdatensatz.</p></div>${!canExport?'<p style="margin-top:10px">Export nur mit Administrator-Rechten verf\u00fcgbar.</p>':''}</div></section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
+    return pageHead('Daten & Auswertung','Datenexport','Die Exporte verwenden die aktuellen Interviewdaten aus Supabase.')+
+      `<div class="export-grid"><div><section class="export-feature"><div class="feature-icon">${icon('download',27)}</div><div><span class="eyebrow">Wissenschaftlicher Export</span><h2>Ein Download. Alle Daten.</h2><p>Der Excel-Export enth\u00e4lt Personen, die Originalantworten, r\u00e4umliche Informationen und gerichtete Netzwerkbeziehungen in getrennten Tabellenbl\u00e4ttern.</p><button class="btn btn-primary" data-action="export-xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx) herunterladen</button><div style="margin-top:16px"><button type="button" class="btn btn-light" data-action="export-pseudonymised" ${canExport?'':'disabled'}>${icon('download')} Pseudonymisierter Interviewdatenabzug (.json)</button><p class="small" style="margin-top:8px">Originale strukturierte Antworten und gerichtete Nennungen; Freitexte, Namen, exakte Zeitangaben und Raumbezeichnungen werden entfernt oder kodiert. Kein anonymisierter Veröffentlichungsdatensatz.</p></div>${!canExport?'<p style="margin-top:10px">Export nur mit Administrator-Rechten verf\u00fcgbar.</p>':''}</div></section><section class="export-feature" style="margin-top:20px" aria-labelledby="location-matrix-title">
+        <div class="feature-icon">${icon('file',27)}</div>
+        <div><h2 id="location-matrix-title">Gebäude- und Treffpunktmatrix</h2>
+          <p>Eine Zeile pro Person mit Büro und allen genannten Orten aus C2, C6, C7 und C8. Jeder Standort hat eigene Spalten für Gebäude und Etage.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button type="button" class="btn btn-primary" data-action="export-matrix" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
+            <button type="button" class="btn btn-light" data-action="export-matrix" data-format="tsv" ${canExport?'':'disabled'}>${icon('download')} TSV (.tsv)</button>
+          </div>
+          <p style="margin:12px 0 0">Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe und „Entfällt“ keinen Gebäudebezug. Für Gebäude D gilt in der Auswertung durchgehend EG.</p>
+        </div>
+      </section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
   }
   function clearModal(){state.resetTarget=null;state.modal='';if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});}const host=qs('#modal-host');if(host)host.innerHTML='';if(state.route==='network'){window.NXTNetworkViz?.cleanup?.();mountNetworkVisuals(root);}}
   function openPersonModal(){
@@ -1199,6 +1209,56 @@
     }catch(_err){toast('Export nicht möglich: Zugriff oder Datenkonsistenz prüfen.','error');}
     finally{state.busy=false;}
   }
+  async function exportLocationMatrix(format,button){
+    if(state.busy||!state.user?.id||state.member?.role!=='admin'||!['xlsx','tsv'].includes(format))return;
+    if(format==='xlsx'&&!window.XLSX){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
+    const matrix=window.NXTLocationMatrix;
+    const userId=state.user.id,db=state.db;
+    async function checkAccess(){
+      const u=await db.auth.getUser();
+      if(u.error||u.data?.user?.id!==userId)throw Error('Session');
+      const m=await db.from('survey_members').select('user_id,active,role').eq('user_id',userId).maybeSingle();
+      if(m.error||m.data?.active!==true||m.data?.role!=='admin'||state.user?.id!==userId||state.member?.role!=='admin')throw Error('Access');
+    }
+    async function pages(query){
+      const rows=[];
+      for(let from=0;;from+=250){
+        const {data,error,count}=await query().range(from,from+249);
+        if(error||!data||count==null||(!data.length&&rows.length<count))throw Error('Incomplete read');
+        rows.push(...data);
+        if(rows.length===count)return rows;
+        if(rows.length>count||data.length<250)throw Error('Snapshot changed');
+      }
+    }
+    state.busy=true;
+    button.disabled=true;button.setAttribute('aria-busy','true');
+    try{
+      await checkAccess();
+      const [people,places,interviews,answers]=await Promise.all([
+        pages(()=>db.from('analytics_v2_persons').select('person_id,person_code,building,room,floor,interview_version',{count:'exact'}).order('person_code')),
+        pages(()=>db.from('analytics_v2_places').select('person_code,source_question,question_key,occurrence,building,floor,room,place_label',{count:'exact'})
+          .in('source_question',['C2','C6','C7','C8']).order('person_code').order('question_key').order('occurrence')),
+        pages(()=>db.from('interviews').select('id,person_id,version',{count:'exact'}).eq('status','completed').order('id')),
+        pages(()=>db.from('answers').select('interview_id,question_key,answer',{count:'exact'}).in('question_key',matrix.extraKeys).order('interview_id').order('question_key'))
+      ]);
+      const allowed=new Map(people.map(p=>[p.person_id,p.interview_version]));
+      const ids=new Map(interviews.filter(i=>allowed.has(i.person_id)&&allowed.get(i.person_id)===i.version).map(i=>[i.id,i.person_id]));
+      if(ids.size!==people.length)throw Error('Interview versions changed');
+      const result=matrix.create(people,places,answers.filter(a=>ids.has(a.interview_id)).map(a=>({...a,person_id:ids.get(a.interview_id)})));
+      const filename='NXT_Gebaeude_und_Treffpunktmatrix_'+new Date().toISOString().slice(0,10)+'.'+format;
+      await checkAccess();
+      if(format==='xlsx'){
+        window.XLSX.writeFile(matrix.excel(window.XLSX,result),filename,{compression:true});
+      }else{
+        const url=URL.createObjectURL(new Blob([matrix.tsv(result)],{type:'text/tab-separated-values;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url;link.download=filename;
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      }
+      toast('Gebäude- und Treffpunktmatrix erstellt.','success');
+    }catch(_err){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');}
+    finally{state.busy=false;button.disabled=state.member?.role!=='admin';button.removeAttribute('aria-busy');}
+  }
   async function exportData(){
     if(state.member?.role!=='admin'){toast('Der Datenexport ist nur f\u00fcr Administratoren freigegeben.','error');return;}
     if(!window.XLSX){toast('Die Excel-Bibliothek ist nicht verf\u00fcgbar.','error');return;}
@@ -1328,6 +1388,7 @@
     if(a==='save-draft'){await saveInterview('in_progress');return;}
     if(a==='save-completed'){await saveInterview('completed');return;}
     if(a==='export-pseudonymised'){await exportPseudonymisedInterviews();return;}
+    if(a==='export-matrix'){await exportLocationMatrix(btn.dataset.format,btn);return;}
     if(a==='export-xlsx'){await exportData();return;}
   }
   async function handleSubmit(e){
