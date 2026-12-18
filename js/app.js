@@ -759,12 +759,12 @@
       `<div class="export-grid"><div><section class="export-feature"><div class="feature-icon">${icon('download',27)}</div><div><span class="eyebrow">Wissenschaftlicher Export</span><h2>Ein Download. Alle Daten.</h2><p>Der Excel-Export enth\u00e4lt Personen, die Originalantworten, r\u00e4umliche Informationen und gerichtete Netzwerkbeziehungen in getrennten Tabellenbl\u00e4ttern.</p><button class="btn btn-primary" data-action="export-xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx) herunterladen</button><div style="margin-top:16px"><button type="button" class="btn btn-light" data-action="export-pseudonymised" ${canExport?'':'disabled'}>${icon('download')} Pseudonymisierter Interviewdatenabzug (.json)</button><p class="small" style="margin-top:8px">Originale strukturierte Antworten und gerichtete Nennungen; Freitexte, Namen, exakte Zeitangaben und Raumbezeichnungen werden entfernt oder kodiert. Kein anonymisierter Veröffentlichungsdatensatz.</p></div>${!canExport?'<p style="margin-top:10px">Export nur mit Administrator-Rechten verf\u00fcgbar.</p>':''}</div></section><section class="export-feature" style="margin-top:20px" aria-labelledby="location-matrix-title">
         <div class="feature-icon">${icon('file',27)}</div>
         <div><h2 id="location-matrix-title">Gebäude- und Treffpunktmatrix</h2>
-          <p>Eine Zeile pro Person mit Büro, Druckerraum, Kaffeeküche und Meetingräumen. Die Matrix enthält zehn Spalten.</p>
+          <p>Büro, Treffpunkte (C2) und Campusorte (C7) in 21 Spalten. Jede Person erscheint einmal.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px">
             <button type="button" class="btn btn-primary" data-action="export-matrix" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
             <button type="button" class="btn btn-light" data-action="export-matrix" data-format="tsv" ${canExport?'':'disabled'}>${icon('download')} TSV (.tsv)</button>
           </div>
-          <p style="margin:12px 0 0">Mehrere Standorte stehen in gleicher Reihenfolge kommagetrennt in Gebäude und Etage. Identische Kombinationen werden zusammengefasst; erhobene Angaben haben Vorrang. Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe.</p>
+          <p style="margin:12px 0 0">Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.</p>
         </div>
       </section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
   }
@@ -1211,7 +1211,7 @@
   }
   async function exportLocationMatrix(format,button){
     if(state.busy||!state.user?.id||state.member?.role!=='admin'||!['xlsx','tsv'].includes(format))return;
-    if(format==='xlsx'&&!window.XLSX){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
+    if(format==='xlsx'&&!window.NXTSocialWorkbook){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
     const matrix=window.NXTLocationMatrix;
     const userId=state.user.id,db=state.db;
     async function checkAccess(){
@@ -1238,14 +1238,13 @@
       const result=matrix.create(records);
       const filename='NXT_Gebaeude_und_Treffpunktmatrix_'+new Date().toISOString().slice(0,10)+'.'+format;
       await checkAccess();
-      if(format==='xlsx'){
-        window.XLSX.writeFile(matrix.excel(window.XLSX,result),filename,{compression:true});
-      }else{
-        const url=URL.createObjectURL(new Blob([matrix.tsv(result)],{type:'text/tab-separated-values;charset=utf-8'}));
-        const link=document.createElement('a');
-        link.href=url;link.download=filename;
-        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-      }
+      const blob=format==='xlsx'?matrix.excel(window.NXTSocialWorkbook,result):
+        new Blob([matrix.tsv(result)],{type:'text/tab-separated-values;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;link.download=filename;
+      try{document.body.append(link);link.click();}
+      finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
       toast('Gebäude- und Treffpunktmatrix erstellt.','success');
     }catch(_err){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');}
     finally{state.busy=false;button.disabled=state.member?.role!=='admin';button.removeAttribute('aria-busy');}

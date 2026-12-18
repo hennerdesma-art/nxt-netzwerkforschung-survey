@@ -27,6 +27,13 @@ function mockSupabase(){
     pairs.push({person_a_id:a.person_id,person_b_id:b.person_id,person_a_code:a.person_code,person_b_code:b.person_code,tie_or:tie,tie_and:within,nomination_ab:tie,nomination_ba:within,frequency_mean:i===1&&j===2?null:f,frequency_max:i===1&&j===2?null:f,topics:tie?(cross?["SV"]:["F"]):null,pure_sv:tie?cross:null,exchange_mode:tie?"S":null,exchange_medium:tie?"P":null,known_before_nxt:tie?"yes":null,distance_m:dist,distance_class:same?1:3,log_distance_m:Math.log(1+dist),same_building:same,same_room:false,same_floor:same,same_discipline:same,same_status:true,common_presence_days:2,path_overlap_m:null,path_overlap_per_100m:null,path_overlap_class:null});
   }
   const tables={analytics_v2_persons:persons,analytics_v2_pairs:pairs,analytics_v2_presence:[],analytics_v2_routing_models:[{version:'synthetic-draft',status:'draft',source_ref:'Synthetic gateway model',source_date:'2026-01-01',limitations:['No scientific activation'],graph:{unit:'m',complete:false,atomic_segments:false,nodes:[{id:'E16',label:'Test entrance A',kind:'entrance',building:'16'},{id:'B16',label:'Test bridge A',kind:'bridge_end',building:'16'},{id:'B17',label:'Test bridge B',kind:'bridge_end',building:'17'},{id:'E17',label:'Test entrance B',kind:'entrance',building:'17'}],edges:[{id:'access-a',a:'E16',b:'B16',length_m:10,kind:'access',atomic:false},{id:'bridge',a:'B16',b:'B17',length_m:20,kind:'bridge',atomic:false},{id:'access-b',a:'B17',b:'E17',length_m:30,kind:'access',atomic:false}]}}],analytics_v2_places:persons.map(p=>({person_id:p.person_id,person_code:p.person_code,question_key:"C8_Buero",occurrence:1,source_question:"C8",place_key:"C8:Büro",place_label:"Büro"})),analytics_v2_distance_classes:[{dataset_date:"2026-12-09",q1_upper_m:45.25,q2_upper_m:490,q3_upper_m:530}],persons:[],interviews:[],edges:[],locations:[]};
+  tables.analytics_v1_location_matrix=persons.map((p,i)=>({
+    person_code:p.person_code,office_building:i?'16':'D',office_room:'00'+i,office_floor:i?'OG1':'UG1',
+    printer_buildings:'16',printer_floors:'EG',kitchen_buildings:'',kitchen_floors:'',
+    meeting_buildings:'16, 21',meeting_floors:'EG, OG1',aula:i?'Nein':'Ja',
+    learning_building:'3',learning_floor:'EG',mensa_building:'11',mensa_floor:'EG',rz_building:'8',rz_floor:'UG',
+    community_center:'Nein',other_places:'Druckzentrum, Senatssaal',other_buildings:'5, 5',other_floors:'UG, OG1'
+  }));
   // V3 fixture is independently minimized exactly like the server projection.
   tables.analytics_v3_persons=persons.map((p,i)=>({...p,person_id:p.person_code,discipline:i<4?"Fachgruppe 05":"Fachgruppe 01",discipline_key:i<4?"Fachgruppe 05":"Fachgruppe 01",status_group:"Statusgruppe 01",room:"O"+String(i+1).padStart(4,"0")}));
   tables.analytics_v3_pairs=pairs.map(p=>({...p,person_a_id:p.person_a_code,person_b_id:p.person_b_code}));
@@ -55,7 +62,7 @@ function mockSupabase(){
           eq(k,v){rows=rows.filter(r=>r[k]===v);return q;},
           order(){return q;},
           async maybeSingle(){return {data:rows[0]||null,error:null};},
-          async range(a,b){return {data:rows.slice(a,b+1),error:null};},
+          async range(a,b){return {data:rows.slice(a,b+1),count:rows.length,error:null};},
           async limit(n){return {data:rows.slice(0,n),error:null};}
         };return q;
       },
@@ -487,6 +494,24 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     const popupPromise=v1.waitForEvent('popup');await link.click();
     const popup=await popupPromise;await ready(popup);await text(popup,'[data-kpi="K2"]','10');
     assert.ok(popup.url().includes('/'+route));
+    // Exercise both V1 downloads with synthetic C2 and C7 data.
+    await v1.locator('.sidebar [data-route="export"]').click();
+    for(const format of ['xlsx','tsv']){
+      const [matrixFile]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),
+        v1.locator('[data-action="export-matrix"][data-format="'+format+'"]').click()]);
+      assert.ok(matrixFile.suggestedFilename().endsWith('.'+format));
+      const contents=fs.readFileSync(await matrixFile.path());
+      if(format==='xlsx'){
+        assert.equal(contents.readUInt32LE(0),0x04034b50);
+        for(const token of ['Gebäude und Treffpunkte','A1:U9','Sonstige Etage','UG1','Druckzentrum, Senatssaal','state="frozen"'])assert.ok(contents.includes(token),token);
+      }else{
+        const records=contents.toString('utf8').trimEnd().split('\r\n').map(line=>line.split('\t'));
+        assert.equal(records.length,9);
+        assert.ok(records.every(row=>row.length===21));
+        assert.deepEqual(records[1].slice(1,4),['D','000','UG1']);
+        assert.deepEqual(records[1].slice(17),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG1']);
+      }
+    }
     // Sign-out from another same-origin tab clears the protected UI.
     await v1.evaluate(()=>localStorage.removeItem('nxt-test-session'));
     await p.locator('#v2-login').waitFor({timeout:10000});

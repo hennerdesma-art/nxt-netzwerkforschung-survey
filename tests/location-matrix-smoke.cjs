@@ -5,25 +5,42 @@ const path=require('node:path');
 const matrix=require('../js/location-matrix.js');
 const first={person_code:'P01',office_building:'16',office_room:'001',office_floor:'OG1',
  printer_buildings:'16',printer_floors:'EG',kitchen_buildings:'5',kitchen_floors:'UG',
- meeting_buildings:'16, 5',meeting_floors:'UG, UG'};
-const second={...first,person_code:'P02',printer_buildings:'16, 16',printer_floors:'OG1, EG',kitchen_buildings:'',kitchen_floors:''};
+ meeting_buildings:'16, 5',meeting_floors:'UG, UG',
+ aula:'Ja',learning_building:'3',learning_floor:'EG',mensa_building:'11',mensa_floor:'EG',rz_building:'8',rz_floor:'UG',
+ community_center:'Nein',other_places:'Druckzentrum, Senatssaal',other_buildings:'5, 5',other_floors:'UG, OG1'};
+const second={...first,person_code:'P02',printer_buildings:'16, 16',printer_floors:'OG1, EG',kitchen_buildings:'',kitchen_floors:'',
+ office_building:'D',office_floor:'UG1',aula:'Nein',community_center:'Ja',learning_building:'',learning_floor:'',
+ other_places:'',other_buildings:'',other_floors:''};
 const result=matrix.create([second,first]);
-assert.equal(result.header.length,10);
+assert.equal(result.header.length,21);
 assert.equal(result.rows.length,2);
-assert.deepEqual(result.rows[0],['P01','16','001','OG1','16','EG','5','UG','16, 5','UG, UG']);
+assert.deepEqual(result.rows[0].slice(0,10),['P01','16','001','OG1','16','EG','5','UG','16, 5','UG, UG']);
 assert.deepEqual(result.rows[1].slice(4,8),['16, 16','OG1, EG','','']);
 assert.throws(()=>matrix.create([first,first]));
 assert.throws(()=>matrix.create([{...first,meeting_floors:'UG'}]));
 assert.throws(()=>matrix.create([{...first,meeting_buildings:'16, 16'}]));
 assert.throws(()=>matrix.create([{...first,office_room:1}]));
+assert.deepEqual(result.header.slice(10),['Aula','Lernzentrum Gebäude','Lernzentrum Etage','Mensa Gebäude','Mensa Etage','RZ Gebäude','RZ Etage','Gemeindezentrum','Sonstige Orte','Sonstige Gebäude','Sonstige Etage']);
+assert.deepEqual(result.rows[0].slice(10),['Ja','3','EG','11','EG','8','UG','Nein','Druckzentrum, Senatssaal','5, 5','UG, OG1']);
+assert.deepEqual(result.rows[1].slice(17),['Ja','','','']);
+for(const invalid of [{aula:''},{community_center:'true'},{learning_floor:'UG'},{mensa_building:''},{rz_floor:'EG'},
+ {office_building:'D',office_floor:'EG'},{printer_buildings:'D',printer_floors:'EG'},
+ {other_places:'Druckzentrum'},{other_floors:'UG'},{other_places:'Test, Test',other_floors:'EG, EG'}]){
+  assert.throws(()=>matrix.create([{...first,...invalid}]));
+}
 const tsv=matrix.tsv(result);
 assert.equal(tsv.slice(1).trimEnd().split('\r\n').length,3);
 assert.equal(tsv.split('\r\n')[1].split('\t')[2],'001');
 assert.ok(matrix.tsv({header:['a'],rows:[[' =1+1\t\n']]}).includes("' =1+1  "));
-const xlsx={utils:{book_new:()=>({}),aoa_to_sheet:rows=>({'!ref':'A1:J3',rows}),book_append_sheet:(b,s)=>{b.sheet=s}}};
-assert.deepEqual(matrix.excel(xlsx,result).sheet.rows,[result.header,...result.rows]);
+assert.ok(tsv.split('\r\n').slice(0,-1).every(row=>row.split('\t').length===21));
+const tabs=matrix.excel(value=>value,result);
+assert.equal(tabs.length,1);
+assert.deepEqual(tabs[0].rows,result.rows);
+assert.equal(tabs[0].widths.length,21);
+const xlsx=matrix.excel(require('../js/analytics-v3-workbook.js'),result);
+assert.equal(xlsx.type,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 const app=fs.readFileSync(path.resolve(__dirname,'../js/app.js'),'utf8');
 assert.match(app,/data-action="export-matrix" data-format="xlsx"/);
 assert.match(app,/data-action="export-matrix" data-format="tsv"/);
 assert.match(app,/from\('analytics_v1_location_matrix'\)/);
-console.log('V1 location matrix: ten columns, paired lists, uniqueness, leading zeroes, TSV and XLSX passed.');
+console.log('V1 location matrix: 21 columns, C7 flags, paired lists and triples, uniqueness, leading zeroes, TSV and XLSX passed.');

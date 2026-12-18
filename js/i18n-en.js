@@ -5,8 +5,8 @@
   const general = {
     "Die Exporte verwenden die aktuellen Interviewdaten aus Supabase.": "Exports use the current interview data from Supabase.",
   "Gebäude- und Treffpunktmatrix": "Building and meeting point matrix",
-  "Eine Zeile pro Person mit Büro, Druckerraum, Kaffeeküche und Meetingräumen. Die Matrix enthält zehn Spalten.": "One row per person with their office, printer room, kitchenette and meeting rooms. The matrix contains ten columns.",
-  "Mehrere Standorte stehen in gleicher Reihenfolge kommagetrennt in Gebäude und Etage. Identische Kombinationen werden zusammengefasst; erhobene Angaben haben Vorrang. Leer bedeutet keine Nennung, „Offen“ eine fehlende Angabe.": "Multiple locations are comma-separated in matching building and floor columns. Identical pairs are merged; recorded values take precedence. Blank means no mention and “Offen” means missing.",
+  "Büro, Treffpunkte (C2) und Campusorte (C7) in 21 Spalten. Jede Person erscheint einmal.": "One row per person across 21 columns covering the office, meeting points (C2) and campus locations (C7).",
+  "Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.": "Auditorium and community center are recorded as Ja or Nein. For multiple locations, comma-separated entries correspond by position. Blank means no mention and “Offen” means unresolved.",
   "Gebäude- und Treffpunktmatrix erstellt.": "Building and meeting point matrix created.",
   "Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.": "Matrix export failed. Check permissions and data.",
     "PDF herunterladen":"Download PDF",
