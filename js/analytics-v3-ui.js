@@ -131,7 +131,12 @@
     ${signIn?`<form id="v2-login">${config.AUTH_EMAIL?"":'<div class="field"><label for="v2-email">E-Mail-Adresse</label><input id="v2-email" type="email" name="email" autocomplete="email" required></div>'}<div class="field"><label for="v2-password">Passwort</label><input id="v2-password" name="password" type="password" autocomplete="current-password" required></div><div id="v2-login-error" class="form-error" role="alert" hidden></div><button class="btn btn-primary" type="submit">Sicher anmelden</button></form><p class="small">Einladungen und erstmalige Passwortvergabe erfolgen in V1.</p>`:kind==="loading"?"":`<button type="button" class="btn btn-primary" data-action="refresh">Erneut prüfen</button>${kind==="denied"?'<button type="button" class="btn btn-light" data-action="logout">Abmelden</button>':""}`}
     <a class="v2-auth-back" href="../index.html">${icon("back")} Zurück zu Netzwerkforschung V1</a></section></main>`;
   }
+  function disposeLab(){
+    state.lab?.destroy();
+    state.lab=null;
+  }
   function clearProtected(kind,message){
+    disposeLab();
     state.generation++;state.loading=false;state.checking=false;state.data=null;state.userId=null;state.filters={};state.mode="standard";state.preset="and";state.filterOpen=false;state.loadedAt=null;state.socialPrefs={};state.spatialPrefs={};state.socioPrefs={};state.modelPrefs={};
     renderAuth(kind,message);
   }
@@ -149,7 +154,7 @@
   async function refresh(){
     if(!state.db){renderAuth("error","Die Anmeldung konnte nicht initialisiert werden.");return;}
     const generation=++state.generation;
-    state.loading=true;state.data=null;state.modelPrefs={};renderAuth("loading");
+    disposeLab();state.loading=true;state.data=null;state.modelPrefs={};renderAuth("loading");
     try{
       const access=await checkMember();
       if(generation!==state.generation)return;
@@ -202,7 +207,7 @@
       if(access.kind!=="ok"||access.userId!==state.userId){
         clearProtected(access.kind==="ok"?"login":access.kind,access.message);
         if(access.kind==="ok")await refresh();
-      }else if(state.role!==access.role){state.role=access.role;renderResults();}
+      }else if(state.role!==access.role){disposeLab();state.role=access.role;renderResults();}
     }catch(_err){if(generation===state.generation)clearProtected("error","Die Zugriffsberechtigung konnte nicht erneut geprüft werden.");}
     finally{if(generation===state.generation)state.checking=false;}
   }
@@ -228,7 +233,7 @@
       win.addEventListener("focus",revalidate);
       doc.addEventListener("visibilitychange",()=>{if(doc.visibilityState==="visible")revalidate();});
       win.setInterval(revalidate,60000);
-      win.addEventListener("pagehide",()=>{state.generation++;state.loading=false;state.data=null;root.replaceChildren();});
+      win.addEventListener("pagehide",()=>{disposeLab();state.generation++;state.loading=false;state.data=null;root.replaceChildren();});
       win.addEventListener("pageshow",e=>{if(e.persisted)refresh();});
       await refresh();
     }catch(_err){clearProtected("error","Die Verbindung zur gemeinsamen Anmeldung konnte nicht hergestellt werden.");}
@@ -337,6 +342,32 @@
     models:[["ERGM","Hauptmodell in R; Modellparameter und Ergebnisimport."],["MRQAP","Kontrollmodell und Permutationsverfahren."],["Robustheit & Modellgüte","Vorab definierte Varianten und Vergleich simulierter Netzwerke."]],
     quality:[["Datenvalidierung","Fehlende Angaben, Raumzuordnung und Konsistenz."],["Datenschutz","Pseudonymisierung, vorläufige Mindestgruppengröße und Exportkontrolle."],["Forschungsmatrizen","R-kompatible Datensätze, CSV und Excel; erst nach Datenschutzprüfung."]]
   };
+  function attachLab(host){
+    host.insertAdjacentHTML("afterbegin",'<h2 class="er-legacy">Weitere Analysen · Distanz, Wege und Ergebnisimport</h2>');
+    if(state.role!=="admin"){
+      host.insertAdjacentHTML("afterbegin",'<p class="v2-note">Die Jaccard-Modelle erfordern den geschützten Zugriff auf die V1-Ortsmatrix. Nur aktive Administratorkonten können sie ausführen.</p>');
+      return;
+    }
+    const snapshot=state.data,generation=state.generation,id=state.userId;
+    async function authorize(){
+      const a=await checkMember();
+      if(generation!==state.generation||state.data!==snapshot||state.userId!==id||state.signingOut)throw Error("Session changed");
+      if(a.kind!=="ok"||a.userId!==id||a.role!=="admin"){
+        clearProtected("denied","Die Freigabe für die Modellumgebung hat sich geändert.");
+        throw Error("Membership revoked");
+      }
+    }
+    async function locations(){
+      await authorizeResearchExport(snapshot,false,"models");
+      const {data,error,count}=await state.db.from("analytics_v1_binary_location_matrix")
+        .select(win.NXTJaccard.fields,{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
+      await authorize();
+      if(error||!data||count!==snapshot.persons.length||data.length!==count)throw Error("Ortsmatrix nicht vollständig verfügbar. Daten aktualisieren.");
+      return data;
+    }
+    state.lab??=win.NXTERGMLab.createSession();
+    state.lab.mount(host,snapshot,authorize,locations,state.mode);
+  }
   function renderResults(){
     const host=doc.getElementById("v2-results");if(!host||!state.data)return;
     renderContext();
@@ -372,6 +403,7 @@
         if(!win.NXTAnalyticsModels?.mount)throw Error("Statistical model module missing");
         win.NXTAnalyticsModels.mount(host,state.data,engine,state.modelPrefs,state.mode);
         host.insertAdjacentHTML("afterbegin",win.NXTAnalyticsScience.statusHtml(state.data,engine,win.NXTAnalyticsSocio));
+        if(win.NXTERGMLab&&win.NXTJaccard&&win.NXTRuntime&&win.NXTERGM)attachLab(host);
       }else if(!["overview","social","spatial","socio-spatial","hypotheses","models"].includes(p[0])){
         host.innerHTML=`<section class="panel v2-panel"><div class="eyebrow">${p[1]} | In Vorbereitung</div><h2>${esc(p[2])}</h2><p class="v2-panel-desc">Navigation und globale Filter sind eingerichtet. Die fachliche Detailansicht folgt im zugehörigen Arbeitspaket; es werden keine vorgetäuschten Ergebnisse angezeigt.</p>${cohortAllowed(a)?`<p class="v2-note">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare. Die Auswahl bleibt beim Wechsel der Analysebereiche erhalten.</p>`:suppressNote()}<div class="v2-plans">${plan[p[0]].map(([label,desc])=>`<article class="v2-plan"><h3>${esc(label)}</h3><p>${esc(desc)}</p></article>`).join("")}</div><p class="v2-footer"><a class="text-link" href="#overview">Zur funktionsfähigen Executive Overview</a></p></section>`;
       }else if(!cohortAllowed(a)){

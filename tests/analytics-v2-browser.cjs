@@ -6,7 +6,7 @@ const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
 const repo=path.resolve(__dirname,'..');
-const V3=process.env.NXT_ANALYTICS_VERSION==='3';const route=V3?'analytics-v3/':'analytics/';
+const V3=process.env.NXT_ANALYTICS_VERSION==='3';if(V3)require('./ergm-smoke.cjs');const route=V3?'analytics-v3/':'analytics/';
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 const server=http.createServer((req,res)=>{
   let file=path.resolve(repo,'.'+new URL(req.url,'http://localhost').pathname);
@@ -34,6 +34,10 @@ function mockSupabase(){
     learning_building:'3',learning_floor:'EG',mensa_building:'11',mensa_floor:'EG',rz_building:'8',rz_floor:'UG',
     community_center:'Nein',other_places:'Druckzentrum, Senatssaal',other_buildings:'5, 5',other_floors:'UG, OG1'
   }));
+  tables.analytics_v1_binary_location_matrix=tables.analytics_v1_location_matrix.map((r,i)=>({...r,
+    arrival_known:i>0,arrival_codes:i?['10']:[],answer_flags:{
+      C2_Drucker:true,C2_Kueche:false,C2_Meeting:true,C7_Aula:!i,C7_Lernzentrum:true,
+      C7_Mensa:true,C7_RZ:true,C7_Sonstige:true,C7_Sonstige2:false}}));
   // V3 fixture is independently minimized exactly like the server projection.
   tables.analytics_v3_persons=persons.map((p,i)=>({...p,person_id:p.person_code,discipline:i<4?"Fachgruppe 05":"Fachgruppe 01",discipline_key:i<4?"Fachgruppe 05":"Fachgruppe 01",status_group:"Statusgruppe 01",room:"O"+String(i+1).padStart(4,"0")}));
   tables.analytics_v3_pairs=pairs.map(p=>({...p,person_a_id:p.person_a_code,person_b_id:p.person_b_code}));
@@ -379,6 +383,43 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('.v2-nav [data-route="models"]').click();
     await text(p,'#v2-heading','Statistical Models');
     await p.getByRole('heading',{name:'Modellgrundlage',exact:true}).waitFor();
+    if(V3){
+      const lab=p.locator('.er-lab');
+      await lab.waitFor({timeout:5000});
+      assert.equal(await lab.locator('.er-library button').count(),6);
+      assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(J\)/);
+      assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
+      await lab.locator('[data-er="inspect"]').click();
+      await lab.getByText('Daten geprüft.',{exact:false}).waitFor({timeout:8000});
+      assert.match(await lab.locator('.er-stats').innerText(),/8 \/ 8/);
+      await lab.locator('[data-id="M06"]').click();
+      assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(JF\)/);
+      await lab.locator('#er-code').fill('net ~ edges + unknown(1)');
+      await lab.locator('[data-er="run"]').click();
+      await lab.locator('.er-status').getByText(/Zulässig/).waitFor({timeout:4000});
+      assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
+      await lab.locator('[data-er="reset"]').click();
+      await lab.locator('[data-id="M02"]').click();
+      // Exercise UI/result handling offline. Actual WebR is tested separately.
+      await p.evaluate(()=>{
+        window.NXTRuntime={create(progress){return {close(){},async run(code){
+          if(!code.includes('set.seed(')||!code.includes('matrix(c('))throw Error('Missing numeric model input');
+          progress('Modell wird geschätzt und geprüft');
+          return {terms:[{term:'edgecov.J',beta:0.3,se:0.1,low:0.104,high:0.496,p:0.003,odds:1.35}],
+            gof:[{measure:'Kanten',observed:10,mean:11,low:5,high:17}],packages:{ergm:'synthetic'},
+            warnings:[],seed:20261219,version:'synthetic',AIC:30,BIC:31,logLik:-14};
+        }}}};
+      });
+      await lab.locator('[data-er="run"]').click();
+      await lab.locator('[data-er-scale]').waitFor({timeout:5000});
+      await lab.locator('[data-er-scale]').selectOption('odds');
+      assert.match(await lab.locator('.er-plot').innerText(),/Odds Ratio/);
+      await lab.locator('[data-er="compare"]').click();
+      assert.match(await lab.locator('.er-detail table').innerText(),/30,00/);
+      await p.setViewportSize({width:390,height:844});
+      assert.ok(await lab.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Mobile ERGM width');
+      await p.setViewportSize({width:1440,height:950});
+    }
     if(V3){assert.match(await p.locator('[data-science-gates]').innerText(),/Vollständig validierte R3-Paarwerte\s+Ausstehend/);assert.match(await p.locator('[data-science-gates]').innerText(),/Nicht ausreichend besetzt/);}
     assert.match(await p.locator('[data-model-content]').innerText(),/Vollständiges H01-Modell\s+Gesperrt/);
     await p.locator('[data-model-tab="ergm"]').click();
@@ -510,6 +551,21 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
         assert.ok(records.every(row=>row.length===21));
         assert.deepEqual(records[1].slice(1,4),['D','000','UG1']);
         assert.deepEqual(records[1].slice(17),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG1']);
+      }
+    }
+    for(const format of ['xlsx','csv']){
+      const [file]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),
+        v1.locator('[data-action="export-jaccard"][data-format="'+format+'"]').click()]);
+      assert.match(file.suggestedFilename(),/^NXT_Jaccard_A_/);
+      const bytes=fs.readFileSync(await file.path());
+      if(format==='xlsx'){
+        assert.equal(bytes.readUInt32LE(0),0x04034b50);
+        for(const label of ['Jaccard A','Modellpopulation','Bekannte Orte','Schnittmenge','Vereinigungsmenge','A1:I9','Methode'])assert.ok(bytes.includes(label),label);
+      }else{
+        const rows=bytes.toString('utf8').trim().split(/\r?\n/).map(x=>x.split(','));
+        assert.equal(rows.length,9);
+        assert.equal(rows[1][1],'"1"');
+        assert.equal(rows[1][2],rows[2][1]);
       }
     }
     // Sign-out from another same-origin tab clears the protected UI.

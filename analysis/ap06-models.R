@@ -200,6 +200,13 @@ if(identical(args,"--self-test")){self_test()}else if(identical(args,"--fit-self
   fit<-ergm_fit(p$a$main,p$x,20L)
   stopifnot(length(fit$coefficients)==3L+length(p$x),length(fit$gof)==7L,all(is.finite(unlist(fit$effects))))
   cat("AP06 synthetic MCMLE, conditional effects and simulation test passed.\n")
+  # Test-only bridge. The V2 analysis path never invokes Node or changes model definitions.
+  if (file.exists("tests/ergm-fit.cjs") && nzchar(Sys.which("node"))) {
+    script_file <- tempfile(fileext=".R")
+    stopifnot(system2("node", "tests/ergm-fit.cjs", stdout=script_file)==0L)
+    sys.source(script_file, envir=new.env(parent=globalenv()))
+    unlink(script_file)
+  }
 }else{
   if(length(args)!=3L||file.exists(args[2]))stop("Usage: Rscript analysis/ap06-models.R INPUT.json OUTPUT.json full|distance_only (new output path)")
   if(!all(vapply(c("jsonlite","digest","network","ergm","sna","igraph","coda"),requireNamespace,logical(1),quietly=TRUE)))stop("Required R packages missing")

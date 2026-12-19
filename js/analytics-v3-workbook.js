@@ -46,7 +46,8 @@
     const formats=[xf(),xf(2,1,"center",0,1),xf(3),xf(4,2,"center"),
       xf(5,2,"center"),xf(6,2,"center"),xf(7,2,"center"),xf(8,3,"center"),
       ...[9,10,11,12,13].map(id=>xf(id,id>=12?1:2,"center")),
-      xf(4,2,"left"),xf(0,0,"right",10),xf(0,0,"right",164),xf(7,2,"left")];
+      xf(4,2,"left"),xf(0,0,"right",10),xf(0,0,"right",164),xf(7,2,"left"),
+      ...[8,9,10,11,12,13].map(id=>xf(id,id>=12?1:2,"center",164))];
     return '<styleSheet xmlns="'+main+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0000"/></numFmts>'+
       '<fonts count="4">'+font("173950")+font("FFFFFF",true)+font("103B49",true)+font("607487")+'</fonts>'+
       '<fills count="'+(2+colors.length)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+colors.map(fill).join("")+'</fills>'+
@@ -61,6 +62,9 @@
       if(!i)return 1;
       if(matrix){
         if(!j)return 3;
+        if(v==="NA")return 6;
+        if(matrix==="jaccard")return 17+Math.round(v*5);
+        if(matrix==="counts")return 3;
         if(v==="–")return 4;
         if(v==="×")return 5;
         if(v==="?")return 6;

@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict');
+const m=require('../js/ergm-models.js'),j=require('../js/jaccard.js');
+assert.deepEqual(j.compare([1,0,1,'NA'],[1,0,0,1]),{value:.5,known:3,overlap:1,union:2});
+assert.equal(j.compare([0,'NA'],[0,1]).value,null);
+assert.equal(j.compare([1],[0]).value,0);
+assert.throws(()=>j.compare([1],[2]));
+const ids=['P001','P002','P003','P004'];
+const grid=ids.map((x,i)=>ids.map((y,k)=>({known:10,value:i===k?1:(i+k)/10})));
+const input={ids,eligible:ids.slice(0,3),categories:Array(10),grid};
+const pair=(i,k)=>({person_a_code:ids[i],person_b_code:ids[k],nomination_ab:false,nomination_ba:k===1,
+  tie_or:k===1,same_discipline:false,same_status:true,common_presence_days:0,same_building:false});
+const pairs=[pair(1,2),pair(0,2),pair(0,1)];
+const prepared=j.prepare(input,pairs);
+assert.equal(prepared.edges,1);
+assert.deepEqual(prepared.data.F,[[0,1,1],[1,0,1],[1,1,0]]);
+assert.deepEqual(prepared.data.Y,[[0,1,0],[1,0,0],[0,0,0]]);
+assert.equal(prepared.data.J[2][1],.3);
+assert.equal(prepared.data.G[0][1],1);
+assert.throws(()=>j.prepare(input,pairs.slice(1)));
+assert.throws(()=>j.prepare(input,[...pairs,pair(0,1)]));
+assert.throws(()=>j.prepare(input,[...pairs.slice(1),{...pair(1,2),common_presence_days:null}]));
+assert.ok(!m.inputs(prepared.data).includes('P001'));
+assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,7,7,8,9]);
+for(const model of m.models)assert.ok(m.script(model.formula).includes('spec <- '+model.formula));
+for(const invalid of ['net ~ edges + print(Y)','net ~ edges + edgecov(JF)','net ~ edges + edgecov(J) + edgecov(J)','net ~ edges; quit()','net ~ edges + gwesp(0,fixed=TRUE)'])assert.throws(()=>m.compile(invalid));
+console.log('AP03–07 | Jaccard, OR coding, controls, missingness, six R formulas and safe editor verified.');

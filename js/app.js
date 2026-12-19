@@ -776,6 +776,16 @@
           </div>
           <p style="margin:12px 0 0">1 = genannt, 0 = nicht genannt, NA = unbekannt. Ankunftsorte stammen aus C5.</p>
         </div>
+      </section><section class="export-feature" style="margin-top:20px" aria-labelledby="jaccard-title">
+        <div class="feature-icon">${icon('file',27)}</div>
+        <div><h2 id="jaccard-title">Jaccard-Matrix A</h2>
+          <p>Wie stark überschneiden sich die genutzten Orte zweier Personen? Das Büro zählt mit. Je Paar fließen nur beidseitig bekannte Orte ein.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button type="button" class="btn btn-primary" data-action="export-jaccard" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
+            <button type="button" class="btn btn-light" data-action="export-jaccard" data-format="csv" ${canExport?'':'disabled'}>${icon('download')} CSV (.csv)</button>
+          </div>
+          <p style="margin:12px 0 0">CSV enthält die Gesamtmatrix. Excel enthält zusätzlich die Modellstichprobe, die Anzahlen je Paar und die Berechnungsregeln.</p>
+        </div>
       </section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
   }
   function clearModal(){state.resetTarget=null;state.modal='';if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});}const host=qs('#modal-host');if(host)host.innerHTML='';if(state.route==='network'){window.NXTNetworkViz?.cleanup?.();mountNetworkVisuals(root);}}
@@ -1219,10 +1229,10 @@
     }catch(_err){toast('Export nicht möglich: Zugriff oder Datenkonsistenz prüfen.','error');}
     finally{state.busy=false;}
   }
-  async function exportLocationMatrix(format,button,binary=false){
+  async function exportLocationMatrix(format,button,binary=false,jaccard=false){
     if(state.busy||!state.user?.id||state.member?.role!=='admin'||!(binary?['xlsx','csv']:['xlsx','tsv']).includes(format))return;
     if(format==='xlsx'&&!window.NXTSocialWorkbook){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
-    const matrix=binary?window.NXTBinaryLocationMatrix:window.NXTLocationMatrix;
+    const matrix=jaccard?window.NXTJaccard:binary?window.NXTBinaryLocationMatrix:window.NXTLocationMatrix;
     if(!matrix||!window.NXTLocationMatrix){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');return;}
     const userId=state.user.id,db=state.db;
     async function checkAccess(){
@@ -1245,11 +1255,13 @@
     button.disabled=true;button.setAttribute('aria-busy','true');
     try{
       await checkAccess();
-      const records=binary
-        ?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(window.NXTLocationMatrix.keys+','+matrix.extraKeys,{count:'exact'}).order('person_code'))
+      const records=jaccard
+        ?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(matrix.fields,{count:'exact'}).order('person_code'))
+        :binary?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(window.NXTLocationMatrix.keys+','+matrix.extraKeys,{count:'exact'}).order('person_code'))
         :await pages(()=>db.from('analytics_v1_location_matrix').select(matrix.keys,{count:'exact'}).order('person_code'));
-      const result=matrix.create(records);
-      const filename=(binary?'NXT_Binaere_Personen_Orte_Matrix_':'NXT_Gebaeude_und_Treffpunktmatrix_')+new Date().toISOString().slice(0,10)+'.'+format;
+      const result=jaccard?matrix.create(records,await pages(()=>db.from('analytics_v3_persons')
+        .select(matrix.attributes,{count:'exact'}).order('person_code'))):matrix.create(records);
+      const filename=(jaccard?'NXT_Jaccard_A_':binary?'NXT_Binaere_Personen_Orte_Matrix_':'NXT_Gebaeude_und_Treffpunktmatrix_')+new Date().toISOString().slice(0,10)+'.'+format;
       await checkAccess();
       const blob=format==='xlsx'?matrix.excel(window.NXTSocialWorkbook,result):
         binary?new Blob([matrix.csv(result)],{type:'text/csv;charset=utf-8'}):
@@ -1259,7 +1271,7 @@
       link.href=url;link.download=filename;
       try{document.body.append(link);link.click();}
       finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-      toast(binary?'Binäre Personen-Orte-Matrix erstellt.':'Gebäude- und Treffpunktmatrix erstellt.','success');
+      toast(jaccard?'Jaccard-Matrix erstellt.':binary?'Binäre Personen-Orte-Matrix erstellt.':'Gebäude- und Treffpunktmatrix erstellt.','success');
     }catch(_err){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');}
     finally{state.busy=false;button.disabled=state.member?.role!=='admin';button.removeAttribute('aria-busy');}
   }
@@ -1393,6 +1405,7 @@
     if(a==='save-completed'){await saveInterview('completed');return;}
     if(a==='export-pseudonymised'){await exportPseudonymisedInterviews();return;}
     if(a==='export-matrix'){await exportLocationMatrix(btn.dataset.format,btn);return;}
+    if(a==='export-jaccard'){await exportLocationMatrix(btn.dataset.format,btn,true,true);return;}
     if(a==='export-binary-matrix'){await exportLocationMatrix(btn.dataset.format,btn,true);return;}
     if(a==='export-xlsx'){await exportData();return;}
   }
