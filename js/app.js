@@ -766,6 +766,16 @@
           </div>
           <p style="margin:12px 0 0">Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.</p>
         </div>
+      </section><section class="export-feature" style="margin-top:20px" aria-labelledby="binary-location-matrix-title">
+        <div class="feature-icon">${icon('file',27)}</div>
+        <div><h2 id="binary-location-matrix-title">Binäre Personen-Orte-Matrix</h2>
+          <p>Für die Jaccard-Analyse: eine Zeile pro Person, eine Spalte pro Gebäudeetage oder eigenständigem Ort.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button type="button" class="btn btn-primary" data-action="export-binary-matrix" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
+            <button type="button" class="btn btn-light" data-action="export-binary-matrix" data-format="csv" ${canExport?'':'disabled'}>${icon('download')} CSV (.csv)</button>
+          </div>
+          <p style="margin:12px 0 0">1 = genannt, 0 = nicht genannt, NA = unbekannt. Ankunftsorte stammen aus C5.</p>
+        </div>
       </section><div class="notice-box warn" style="margin-top:20px">${icon('alert')}<span>Der Export enth\u00e4lt personenbezogene Forschungsdaten. Nicht in GitHub hochladen und nur \u00fcber zugelassene Hochschulablagen weitergeben. Vor der Erhebung Datenschutz und Hochschulfreigabe pr\u00fcfen.</span></div></div><div class="panel"><div class="panel-inner"><div class="panel-head"><h2>Enthaltene Tabellen</h2><span class="pill">${sheets.length} Sheets</span></div><div class="sheet-list">${sheets.map(([name,desc])=>`<div class="sheet-item">${icon('file')}<div><strong>${name}</strong><small>${desc}</small></div>${icon('check',14)}</div>`).join('')}</div></div></div></div><div class="stat-grid" style="margin-top:22px">${stat('Personen',c.total,'F\u00fcr Nodes','users')}${stat('Kanten',c.edges,'F\u00fcr Edges','network')}${stat('Abgeschlossen',c.done,'Verwertbare Interviews','check')}${stat('Offene Interviews',c.pending+c.ongoing,'Datenqualit\u00e4t pr\u00fcfen','clock')}</div>`;
   }
   function clearModal(){state.resetTarget=null;state.modal='';if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});}const host=qs('#modal-host');if(host)host.innerHTML='';if(state.route==='network'){window.NXTNetworkViz?.cleanup?.();mountNetworkVisuals(root);}}
@@ -1209,10 +1219,11 @@
     }catch(_err){toast('Export nicht möglich: Zugriff oder Datenkonsistenz prüfen.','error');}
     finally{state.busy=false;}
   }
-  async function exportLocationMatrix(format,button){
-    if(state.busy||!state.user?.id||state.member?.role!=='admin'||!['xlsx','tsv'].includes(format))return;
+  async function exportLocationMatrix(format,button,binary=false){
+    if(state.busy||!state.user?.id||state.member?.role!=='admin'||!(binary?['xlsx','csv']:['xlsx','tsv']).includes(format))return;
     if(format==='xlsx'&&!window.NXTSocialWorkbook){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
-    const matrix=window.NXTLocationMatrix;
+    const matrix=binary?window.NXTBinaryLocationMatrix:window.NXTLocationMatrix;
+    if(!matrix||!window.NXTLocationMatrix){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');return;}
     const userId=state.user.id,db=state.db;
     async function checkAccess(){
       const u=await db.auth.getUser();
@@ -1234,18 +1245,21 @@
     button.disabled=true;button.setAttribute('aria-busy','true');
     try{
       await checkAccess();
-      const records=await pages(()=>db.from('analytics_v1_location_matrix').select(matrix.keys,{count:'exact'}).order('person_code'));
+      const records=binary
+        ?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(window.NXTLocationMatrix.keys+','+matrix.extraKeys,{count:'exact'}).order('person_code'))
+        :await pages(()=>db.from('analytics_v1_location_matrix').select(matrix.keys,{count:'exact'}).order('person_code'));
       const result=matrix.create(records);
-      const filename='NXT_Gebaeude_und_Treffpunktmatrix_'+new Date().toISOString().slice(0,10)+'.'+format;
+      const filename=(binary?'NXT_Binaere_Personen_Orte_Matrix_':'NXT_Gebaeude_und_Treffpunktmatrix_')+new Date().toISOString().slice(0,10)+'.'+format;
       await checkAccess();
       const blob=format==='xlsx'?matrix.excel(window.NXTSocialWorkbook,result):
+        binary?new Blob([matrix.csv(result)],{type:'text/csv;charset=utf-8'}):
         new Blob([matrix.tsv(result)],{type:'text/tab-separated-values;charset=utf-8'});
       const url=URL.createObjectURL(blob);
       const link=document.createElement('a');
       link.href=url;link.download=filename;
       try{document.body.append(link);link.click();}
       finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-      toast('Gebäude- und Treffpunktmatrix erstellt.','success');
+      toast(binary?'Binäre Personen-Orte-Matrix erstellt.':'Gebäude- und Treffpunktmatrix erstellt.','success');
     }catch(_err){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');}
     finally{state.busy=false;button.disabled=state.member?.role!=='admin';button.removeAttribute('aria-busy');}
   }
@@ -1379,6 +1393,7 @@
     if(a==='save-completed'){await saveInterview('completed');return;}
     if(a==='export-pseudonymised'){await exportPseudonymisedInterviews();return;}
     if(a==='export-matrix'){await exportLocationMatrix(btn.dataset.format,btn);return;}
+    if(a==='export-binary-matrix'){await exportLocationMatrix(btn.dataset.format,btn,true);return;}
     if(a==='export-xlsx'){await exportData();return;}
   }
   async function handleSubmit(e){
