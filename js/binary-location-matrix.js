@@ -3,14 +3,15 @@
   'use strict';
   // Fixed, scoped categories from the approved V1 matrix and C5 questionnaire.
   const floorSeeds=['1 EG','2 EG','3 EG','3 OG1','5 UG','5 OG1','6 UG','8 UG','11 EG',
-    '16 UG','16 EG','16 OG1','17 EG','17 OG1','21 EG','21 OG1','21 OG2','D UG1'];
+    '16 UG1','16 EG','16 OG1','17 EG','17 OG1','21 EG','21 OG1','D UG1'];
   const campus=['Aula','Gemeindezentrum Hohbuch','Basketballplatz'];
   const arrivalLabels={
     '10':'Großer Parkplatz (Südwest)','11':'Parkplatz Mitte','12':'Parkplatz Ost',
     '13':'Fahrradparkplatz','14':'Bushaltestelle Ost','15':'Bushaltestelle Südost',
-    '16':'Bushaltestelle Süd','ASH_BIKE':'Fahrradparkplatz Alice-Salomon-Haus'
+    '16':'Bushaltestelle Süd','BUILDING_21':'Gebäudeumfeld 21','BUILDING_D':'Gebäudeumfeld D',
+    'ASH_BIKE':'Gebäudeumfeld D' // compatibility with cached pre-correction view
   };
-  const arrival=Object.values(arrivalLabels);
+  const arrival=[...new Set(Object.values(arrivalLabels))];
   const c2=[['printer','C2_Drucker'],['kitchen','C2_Kueche'],['meeting','C2_Meeting']];
   const c7=[['learning','3 EG','C7_Lernzentrum'],['mensa','11 EG','C7_Mensa'],['rz','8 UG','C7_RZ']];
   const extraKeys='answer_flags,arrival_codes,arrival_known';
@@ -19,7 +20,8 @@
   function normalizedBuilding(b){return b==='D (Alice-Salomon-Haus)'?'D':b;}
   function buildKey(b,f){
     b=normalizedBuilding(b);
-    if(b==='D')f='UG1'; // approved V1 convention, exactly as the existing matrix
+    if(b==='D'||(b==='16'&&f==='UG'))f='UG1'; // approved V1 floor conventions
+    if(b==='21'&&f==='OG2')f='OG1';
     return validBuilding(b)&&validFloor(f)?b+' '+f:null;
   }
   function pairs(record,prefix,other=false){

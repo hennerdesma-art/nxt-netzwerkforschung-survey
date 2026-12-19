@@ -27,7 +27,9 @@ assert.deepEqual(result.rows.map(r=>r[0]),['P01','P02','P10']);
 assert.equal(new Set(result.header).size,result.header.length);
 assert.equal(cell('P01','16 OG1'),1);
 assert.equal(result.header.filter(h=>h==='16 OG1').length,1);
-assert.equal(cell('P01','16 UG'),1);
+assert.equal(cell('P01','16 UG1'),1);
+assert.ok(!result.header.includes('16 UG'));
+assert.ok(!result.header.includes('21 OG2'));
 assert.equal(cell('P01','5 UG'),1);
 assert.equal(cell('P01','5 OG1'),1);
 assert.equal(cell('P01','3 EG'),1);
@@ -51,6 +53,19 @@ assert.ok(result.rows.every(row=>row.length===result.header.length&&row.slice(1)
 assert.throws(()=>matrix.create([base,base]));
 assert.throws(()=>matrix.create([{...base,meeting_floors:'UG'}]));
 assert.throws(()=>matrix.create([{...base,arrival_codes:['raw free text']}]));
+const canonical=matrix.create([{...base,office_building:'21',office_floor:'OG2',
+  meeting_buildings:'16, 16, 21',meeting_floors:'UG, UG1, OG1',
+  arrival_codes:['BUILDING_21','BUILDING_D','10'],arrival_known:true}]);
+for(const h of ['16 UG1','21 OG1','Gebäudeumfeld 21','Gebäudeumfeld D','Großer Parkplatz (Südwest)'])
+  assert.equal(canonical.rows[0][canonical.header.indexOf(h)],1);
+assert.ok(!canonical.header.includes('21 OG2'));
+assert.ok(!canonical.header.includes('16 UG'));
+assert.ok(!canonical.header.includes('Fahrradparkplatz Alice-Salomon-Haus'));
+const legacyBike=matrix.create([{...base,arrival_codes:['ASH_BIKE'],arrival_known:true}]);
+assert.equal(legacyBike.rows[0][legacyBike.header.indexOf('Gebäudeumfeld D')],1);
+const direct=matrix.create([{...base,arrival_codes:[],arrival_known:true}]);
+assert.equal(direct.rows[0][direct.header.indexOf('Gebäudeumfeld 21')],0);
+assert.equal(direct.rows[0][direct.header.indexOf('Gebäudeumfeld D')],0);
 const extended=matrix.create([{...base,other_places:'Gebäude 21',other_buildings:'21',other_floors:'OG3'}]);
 assert.ok(extended.header.includes('21 OG3'));
 const csv=matrix.csv(result);
