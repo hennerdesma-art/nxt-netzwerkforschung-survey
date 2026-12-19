@@ -82,7 +82,7 @@
       const status=job?[job,phase].filter(Boolean).join(' · '):notice;
       el.innerHTML=`<div class="er-line"><div><div class="eyebrow">Jaccard A · WebR</div><h2>ERGM-Analyse</h2></div>
         <span class="er-badge">${lib.version} · OR-Regel</span></div>
-        <p>Wähle ein Modell oder berechne die gesamte Reihe. WebR lädt die Pakete beim ersten Start. M03–M06 nutzen die alternative Decay-Kalibrierung (GWDegree 1,5, GWESP 0,75). Die Prüfung mit Forschungsdaten steht aus. Die Berechnung läuft lokal und kann mehrere Minuten dauern.</p>
+        <p>Wähle ein Modell oder berechne die gesamte Reihe. WebR lädt die Pakete beim ersten Start. M03–M06 können bei diesem dichten Netzwerk an der Konvergenz scheitern. Im Formeleditor stehen getrennte Testvarianten zur Ursachenanalyse bereit. Die Berechnung läuft lokal und kann mehrere Minuten dauern.</p>
         ${mode==='standard'?'':'<p class="er-alert">Die aktuelle Filterauswahl hat keinen Einfluss auf die feste Modellpopulation.</p>'}
         ${dataset?`<div class="er-stats">${stats.map(([v,k])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')}</div>
           <p>Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
@@ -97,7 +97,13 @@
         ${view==='editor'?`<label class="sr-only" for="er-code">R-Modellformel</label>
           <textarea id="er-code" spellcheck="false" autocapitalize="off" maxlength="1600" rows="9" ${locked?'readonly':''}>${esc(drafts[active])}</textarea>
           <div class="er-line"><small data-er-edit>${diff?'Bearbeiteter Entwurf':'Standardformel'} · Seed ${lib.seed}</small>
-          <span>${m.formula.includes('gwdegree')?btn('previous','Ursprüngliche Decays',false,locked):''} ${btn('reset','Zurücksetzen',false,locked)}</span></div>
+          ${btn('reset','Zurücksetzen',false,locked)}</div>
+          ${m.formula.includes('gwdegree')?`<details class="er-info"><summary>Schätzprobleme eingrenzen</summary>
+          <p>Diese Abweichungen sind ausschließlich Vergleichsmodelle zur Kalibrierung und Ursachenanalyse. Die ursprüngliche Formel bleibt über Zurücksetzen verfügbar. Ergebnisse werden als eigene Formeln ausgewiesen.</p>
+          <div class="er-actions">
+            ${btn('dyadic','Nur Kontrollvariablen',false,locked)} ${btn('degree','+ GWDegree',false,locked)}
+            ${btn('shared','+ GWESP',false,locked)} ${btn('calibrated','Beide Strukturterme (1,5 / 0,75)',false,locked)}
+          </div></details>`:''}
           <details class="er-info"><summary>Terme und vollständiges R-Skript</summary>
           <p>Bearbeitbar sind die Modellterme nach net ~ edges. Zulässig sind edgecov(J), edgecov(F), edgecov(G), edgecov(P), edgecov(B), edgecov(JF), gwdegree und gwesp mit festem Decay. Der R-Code wird daraus erzeugt.</p>
           <pre data-er-script>${esc(scriptPreview())}</pre></details>`:
@@ -184,8 +190,8 @@
       const action=b.dataset.er;
       if(action==='stop'){cancel();notice='Berechnung abgebrochen.';}
       else if(action==='select'){active=b.dataset.id;view=runs[active]?'result':'editor';}
-      else if(action==='reset'){drafts[active]=model(active).formula;notice='Aktuelle Kalibrierung wiederhergestellt.';}
-      else if(action==='previous'){drafts[active]=lib.previousFormula(active);notice='Ursprüngliche Decay-Werte geladen (Vergleichsvariante).';}
+      else if(action==='reset'){drafts[active]=model(active).formula;notice='Ursprüngliche Modellformel wiederhergestellt.';}
+      else if(['calibrated','degree','shared','dyadic'].includes(action)){drafts[active]=lib.variantFormula(active,action);notice='Testvariante geladen. Ergebnisse benötigen eine separate Prüfung.';}
       else if(['editor','result','compare'].includes(action))view=action;
       else {execute(action);return;}
       render('[data-er="'+(action==='stop'?'run':action)+'"]'+(action==='select'?'[data-id="'+active+'"]':''));

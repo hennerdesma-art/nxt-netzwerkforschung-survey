@@ -24,12 +24,18 @@ assert.ok(!m.inputs(prepared.data).includes('P001'));
 assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,7,7,8,9]);
 for(const model of m.models)assert.ok(m.script(model.formula).includes('spec <- '+model.formula));
 for(const model of m.models.slice(2)){
-  assert.match(model.formula,/gwdegree\(1\.5, fixed = TRUE\)/);
-  assert.match(model.formula,/gwesp\(0\.75, fixed = TRUE\)/);
-  assert.match(m.previousFormula(model.id),/gwdegree\(3, fixed = TRUE\)/);
-  assert.match(m.previousFormula(model.id),/gwesp\(1\.5, fixed = TRUE\)/);
-  assert.equal(m.compile(m.previousFormula(model.id)),m.previousFormula(model.id));
-  assert.match(m.script(model.formula),/MCMLE.effectiveSize=128/);
+  assert.match(model.formula,/gwdegree\(3, fixed = TRUE\)/);
+  assert.match(model.formula,/gwesp\(1\.5, fixed = TRUE\)/);
+  const c=m.variantFormula(model.id,'calibrated');
+  assert.match(c,/gwdegree\(1\.5, fixed = TRUE\)/);
+  assert.match(c,/gwesp\(0\.75, fixed = TRUE\)/);
+  for(const key of ['original','calibrated','degree','shared','dyadic']){
+    const v=m.variantFormula(model.id,key);
+    assert.equal(m.compile(v),v);
+    assert.equal(v.includes('gwdegree'),['original','calibrated','degree'].includes(key));
+    assert.equal(v.includes('gwesp'),['original','calibrated','shared'].includes(key));
+  }
+  assert.match(m.script(c),/MCMLE.effectiveSize=128/);
 }
 for(const invalid of ['net ~ edges + print(Y)','net ~ edges + edgecov(JF)','net ~ edges + edgecov(J) + edgecov(J)','net ~ edges; quit()','net ~ edges + gwesp(0,fixed=TRUE)'])assert.throws(()=>m.compile(invalid));
 console.log('AP03–07 | Jaccard, OR coding, controls, missingness, six R formulas and safe editor verified.');

@@ -394,11 +394,12 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.match(await lab.locator('.er-stats').innerText(),/8 \/ 8/);
       await lab.locator('[data-id="M06"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(JF\)/);
-      assert.match(await lab.locator('#er-code').inputValue(),/gwesp\(0\.75/);
-      await lab.locator('[data-er="previous"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
+      await lab.getByText('Schätzprobleme eingrenzen',{exact:true}).click();
+      await lab.locator('[data-er="calibrated"]').click();
+      assert.match(await lab.locator('#er-code').inputValue(),/gwesp\(0\.75/);
       await lab.locator('[data-er="reset"]').click();
-      assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(1\.5,/);
+      assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
       await lab.locator('#er-code').fill('net ~ edges + unknown(1)');
       await lab.locator('[data-er="run"]').click();
       await lab.locator('.er-status').getByText(/Zulässig/).waitFor({timeout:4000});

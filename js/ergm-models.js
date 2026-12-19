@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const version='NXT-JA-1.1.0',seed=20261219;
-  const controls=['gwdegree(1.5, fixed = TRUE)','gwesp(0.75, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
+  const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[
     ['M01','Basis','Kantendichte','Wie häufig ist fachlicher Austausch im Gesamtnetz?',[]],
@@ -28,8 +28,18 @@
     if(keys.has('JF')&&!(keys.has('J')&&keys.has('F')))throw Error('Die Interaktion JF benötigt J und F als Haupteffekte.');
     return ['net ~ edges',...terms].join(' +\n  ');
   }
-  // Historical specification retained for an explicitly selected sensitivity run.
-  const previousFormula=id=>models.find(m=>m.id===id)?.formula.replace("gwdegree(1.5, fixed = TRUE)","gwdegree(3, fixed = TRUE)").replace("gwesp(0.75, fixed = TRUE)","gwesp(1.5, fixed = TRUE)");
+  // Explicit calibration and isolation tests. No automatic changes to the six hypotheses/models.
+  function variantFormula(id,variant){
+    const original=models.find(m=>m.id===id)?.formula;
+    if(!original)throw Error('Unbekanntes Modell.');
+    if(variant==='original')return original;
+    const calibrated=original.replace('gwdegree(3, fixed = TRUE)','gwdegree(1.5, fixed = TRUE)').replace('gwesp(1.5, fixed = TRUE)','gwesp(0.75, fixed = TRUE)');
+    if(variant==='calibrated')return calibrated;
+    if(variant==='degree')return calibrated.replace(' +\n  gwesp(0.75, fixed = TRUE)','');
+    if(variant==='shared')return calibrated.replace(' +\n  gwdegree(1.5, fixed = TRUE)','');
+    if(variant==='dyadic')return calibrated.replace(' +\n  gwesp(0.75, fixed = TRUE)','').replace(' +\n  gwdegree(1.5, fixed = TRUE)','');
+    throw Error('Unbekannte Testvariante.');
+  }
   function inputs(data){
     return ['Y','F','G','P','B','J'].map(k=>{
       const m=data[k],n=data.Y.length;
@@ -53,10 +63,10 @@ record_warning <- function(w) {
   warn <<- unique(c(warn, conditionMessage(w)))
   invokeRestart("muffleWarning")
 }
-# The revised fixed decay values are a calibration candidate, not scientific validation.
-# Start from the dyad-conditional pseudolikelihood; use MLE for the final estimate.
+# Explicitly selected calibration variants start from MPLE. The original structural\n# formula retains its neutral initialization. The final estimate is MLE throughout.
 fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",
   control=control.ergm(seed=${seed}, parallel=0, MCMLE.maxit=60,
+    ${code.includes('gwdegree(3,')&&code.includes('gwesp(1.5,')?'init=c(qlogis(mean(Y[upper.tri(Y)])), rep(0, '+(code.split('+').length-1)+')),':''}
     MCMC.prop.weights="random", MCMLE.interval=1024, MCMLE.burnin=32768, MCMLE.samplesize=768,
     MCMLE.effectiveSize=128, MPLE.nonident="error", MPLE.nonvar="error",
     MCMLE.steplength.solver="lpsolve")),
@@ -100,6 +110,6 @@ result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   seed=${seed},version="${version}")
 if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",digits=12)) else result`;
   }
-  const api=Object.freeze({models,version,seed,compile,inputs,script,previousFormula});
+  const api=Object.freeze({models,version,seed,compile,inputs,script,variantFormula});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTERGM=api;
 })(globalThis);
