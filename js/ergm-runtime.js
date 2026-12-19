@@ -23,7 +23,7 @@
       }
     };
     frame.onload=()=>frame.contentWindow?.postMessage('init','*',[channel.port2]);
-    frame.src='./webr.html?v=ja1';document.body.append(frame);
+    frame.src='./webr.html?v=ja11';document.body.append(frame);
     return {close,async run(code){
       await ready;
       if(current||closed)throw Error('R-Sitzung nicht verfügbar.');

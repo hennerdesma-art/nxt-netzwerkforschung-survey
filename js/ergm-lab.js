@@ -65,7 +65,7 @@
   }
   function createSession(){
     const drafts=Object.fromEntries(lib.models.map(m=>[m.id,m.formula]));
-    const runs={},errors={};
+    const runs={},errors={},errorDetails={};
     let el,source,authorize,read,active='M05',view='editor',mode='standard',notice='',phase='',job='',epoch=0;
     let dataset=null,hash='',runtime=null,odds=false,term='edgecov.J',started=0,clock;
     const model=id=>lib.models.find(m=>m.id===id);
@@ -82,22 +82,28 @@
       const status=job?[job,phase].filter(Boolean).join(' · '):notice;
       el.innerHTML=`<div class="er-line"><div><div class="eyebrow">Jaccard A · WebR</div><h2>ERGM-Analyse</h2></div>
         <span class="er-badge">${lib.version} · OR-Regel</span></div>
-        <p>Wähle ein Modell oder berechne die gesamte Reihe. WebR lädt die Pakete beim ersten Start. M03 bis M06 befinden sich in der statistischen Prüfung. Die Berechnung läuft lokal und kann mehrere Minuten dauern.</p>
+        <p>Wähle ein Modell oder berechne die gesamte Reihe. WebR lädt die Pakete beim ersten Start. M03–M06 können bei diesem dichten Netzwerk an der Konvergenz scheitern. Im Formeleditor stehen getrennte Testvarianten zur Ursachenanalyse bereit. Die Berechnung läuft lokal und kann mehrere Minuten dauern.</p>
         ${mode==='standard'?'':'<p class="er-alert">Die aktuelle Filterauswahl hat keinen Einfluss auf die feste Modellpopulation.</p>'}
         ${dataset?`<div class="er-stats">${stats.map(([v,k])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')}</div>
           <p>Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
         <div class="er-space"><div role="group" aria-label="Modellbibliothek" class="er-library">
         ${lib.models.map(o=>`<button type="button" data-er="select" data-id="${o.id}" aria-pressed="${o.id===active}">
-          <strong>${o.id}</strong><span>${esc(o.name)}<small>${o.id===job?'Berechnung läuft':errors[o.id]?'Fehler prüfen':runs[o.id]?'Berechnet':o.tag}</small></span></button>`).join('')}</div>
+          <strong>${o.id}</strong><span>${esc(o.name)}<small>${o.id===job?'Berechnung läuft':errors[o.id]?'Schätzung prüfen':runs[o.id]?'Berechnet':o.tag}</small></span></button>`).join('')}</div>
         <div class="er-detail"><div class="er-tabs" role="group" aria-label="ERGM-Ansicht">
         ${[['editor','R-Formel'],['result','Ergebnis'],['compare','Vergleich']].map(([key,label])=>`<button type="button" data-er="${key}" aria-pressed="${view===key}">${label}</button>`).join('')}</div>
         <div class="er-line"><h3>${active} · ${esc(m.name)}</h3><span class="er-badge">${diff?'Eigene Formel':m.tag}</span></div><p>${esc(m.question)}</p>
         ${a&&a.formula!==drafts[active]?'<p class="er-alert">Die aktuelle Formel weicht vom letzten Lauf ab. Ergebnisse und R-Download beziehen sich auf die zuletzt berechnete Formel.</p>':''}
-        ${errors[active]?'<p role="alert" class="er-alert">Keine freigegebene Schätzung. '+esc(errors[active])+'</p>':''}
+        ${errors[active]?`<p role="alert" class="er-alert">Keine freigegebene Schätzung. ${esc(errors[active])}</p><details class="er-info"><summary>R-Fehlerdetails</summary><pre>${esc(errorDetails[active]||errors[active])}</pre></details>`:''}
         ${view==='editor'?`<label class="sr-only" for="er-code">R-Modellformel</label>
           <textarea id="er-code" spellcheck="false" autocapitalize="off" maxlength="1600" rows="9" ${locked?'readonly':''}>${esc(drafts[active])}</textarea>
           <div class="er-line"><small data-er-edit>${diff?'Bearbeiteter Entwurf':'Standardformel'} · Seed ${lib.seed}</small>
           ${btn('reset','Zurücksetzen',false,locked)}</div>
+          ${m.formula.includes('gwdegree')?`<details class="er-info"><summary>Schätzprobleme eingrenzen</summary>
+          <p>Diese Abweichungen sind ausschließlich Vergleichsmodelle zur Kalibrierung und Ursachenanalyse. Die ursprüngliche Formel bleibt über Zurücksetzen verfügbar. Ergebnisse werden als eigene Formeln ausgewiesen.</p>
+          <div class="er-actions">
+            ${btn('dyadic','Nur Kontrollvariablen',false,locked)} ${btn('degree','+ GWDegree',false,locked)}
+            ${btn('shared','+ GWESP',false,locked)} ${btn('calibrated','Beide Strukturterme (1,5 / 0,75)',false,locked)}
+          </div></details>`:''}
           <details class="er-info"><summary>Terme und vollständiges R-Skript</summary>
           <p>Bearbeitbar sind die Modellterme nach net ~ edges. Zulässig sind edgecov(J), edgecov(F), edgecov(G), edgecov(P), edgecov(B), edgecov(JF), gwdegree und gwesp mit festem Decay. Der R-Code wird daraus erzeugt.</p>
           <pre data-er-script>${esc(scriptPreview())}</pre></details>`:
@@ -105,7 +111,7 @@
         history.length?comparison(history,term):'<p>Hier erscheinen die Effekte und Gütemaße der berechneten Modelle.</p>'}
         </div></div>
         <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('run',active+' berechnen',true)+btn('all','Alle sechs berechnen')+btn('inspect','Daten prüfen')}
-        ${history.length?btn('save','Laufprotokoll (.json)',false,locked):''}${a?btn('script','R-Skript mit Daten',false,locked):''}</div>
+        ${history.length||Object.keys(errors).length?btn('save','Laufprotokoll (.json)',false,locked):''}${a?btn('script','R-Skript mit Daten',false,locked):''}</div>
         <div class="er-status" role="status">${locked?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(status)}</span> ${locked?'<span data-er-time>'+elapsed()+'</span>':''}</div>
         <p>Entwürfe und Ergebnisse bleiben bis zur Aktualisierung oder Abmeldung in dieser Sitzung. Gespeicherte Dateien gehören in die geschützte Forschungsablage.</p>
         ${method}`;
@@ -132,7 +138,8 @@
     }
     function failure(e){
       const message=String(e?.message||e);
-      if(/did not mix/i.test(message))return 'Die Markov-Kette hat sich nicht ausreichend durchmischt. Dieses Modell liefert keine belastbare Schätzung.';
+      if(/did not mix/i.test(message))return 'Die Markov-Kette hat sich nicht ausreichend durchmischt. Keine belastbare Schätzung. Überprüfe die R-Fehlerdetails.';
+      if(/converg|degenera|stabile, vollständige Schätzung/i.test(message))return 'Konvergenz oder Modellstabilität konnte nicht bestätigt werden. Überprüfe die R-Fehlerdetails.';
       if(/membership|export|snapshot|context|session|rolle|zugriff|access/i.test(message))return 'Berechtigung oder Datenstand geändert. Bitte aktualisieren.';
       return message.slice(0,600);
     }
@@ -149,14 +156,14 @@
         if(action==='inspect'){notice='Daten geprüft. Alle Modellpaare sind vollständig.';return;}
         if(action==='save'||action==='script'){
           const a=runs[selected];
-          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,runs:list().map(a=>({...a,script:lib.script(a.formula)})),errors},null,2));
+          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,runs:list().map(a=>({...a,script:lib.script(a.formula)})),errors,errorDetails},null,2));
           else if(a)download('NXT_'+a.id+'_'+hash.slice(0,12)+'.R','# Interne Forschungsdaten · '+hash+'\n'+lib.inputs(dataset.data)+'\n'+lib.script(a.formula)+'\n');
           notice='Download vorbereitet.';return;
         }
         let success=0;
         for(const id of queue){
           if(ticket!==epoch)return;
-          job=id;phase='Berechnung wird vorbereitet';delete errors[id];delete runs[id];render();
+          job=id;phase='Berechnung wird vorbereitet';delete errors[id];delete errorDetails[id];delete runs[id];render();
           try{
             runtime??=root.NXTRuntime.create(setPhase);
             const answer=await runtime.run(lib.inputs(dataset.data)+'\n'+lib.script(formulas[id]));
@@ -167,7 +174,7 @@
             success++;
           }catch(e){
             if(ticket!==epoch)return;
-            errors[id]=failure(e);
+            errors[id]=failure(e);errorDetails[id]=String(e?.message||e).slice(0,2000);
             if(!phase.startsWith('Modell wird')||/membership|export|access|context|session/i.test(e.message)){
               runtime?.close();runtime=null;throw e;
             }
@@ -183,7 +190,8 @@
       const action=b.dataset.er;
       if(action==='stop'){cancel();notice='Berechnung abgebrochen.';}
       else if(action==='select'){active=b.dataset.id;view=runs[active]?'result':'editor';}
-      else if(action==='reset'){drafts[active]=model(active).formula;notice='Standardformel wiederhergestellt.';}
+      else if(action==='reset'){drafts[active]=model(active).formula;notice='Ursprüngliche Modellformel wiederhergestellt.';}
+      else if(['calibrated','degree','shared','dyadic'].includes(action)){drafts[active]=lib.variantFormula(active,action);notice='Testvariante geladen. Ergebnisse benötigen eine separate Prüfung.';}
       else if(['editor','result','compare'].includes(action))view=action;
       else {execute(action);return;}
       render('[data-er="'+(action==='stop'?'run':action)+'"]'+(action==='select'?'[data-id="'+active+'"]':''));
