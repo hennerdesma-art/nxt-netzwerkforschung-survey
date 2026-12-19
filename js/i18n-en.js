@@ -3,6 +3,11 @@
 (() => {
   'use strict';
   const general = {
+    "Jaccard-Matrix A": "Jaccard matrix A",
+    "Wie stark überschneiden sich die genutzten Orte zweier Personen? Das Büro zählt mit. Je Paar fließen nur beidseitig bekannte Orte ein.": "How much do two people’s locations overlap? The office is included. Each pair uses only locations known for both people.",
+    "CSV enthält die Gesamtmatrix. Excel enthält zusätzlich die Modellstichprobe, die Anzahlen je Paar und die Berechnungsregeln.": "CSV contains the full matrix. Excel also includes the model sample, counts per pair and calculation rules.",
+    "Jaccard-Matrix erstellt.": "Jaccard matrix created.",
+
     "Die Exporte verwenden die aktuellen Interviewdaten aus Supabase.": "Exports use the current interview data from Supabase.",
   "Gebäude- und Treffpunktmatrix": "Building and meeting point matrix",
   "Büro, Treffpunkte (C2) und Campusorte (C7) in 21 Spalten. Jede Person erscheint einmal.": "One row per person across 21 columns covering the office, meeting points (C2) and campus locations (C7).",
