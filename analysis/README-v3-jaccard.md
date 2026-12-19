@@ -1,4 +1,4 @@
-# NXT | Jaccard A und WebR · 1.0.0
+# NXT | Jaccard A und WebR · 1.1.0
 
 ## Verwendung
 
@@ -20,7 +20,7 @@ In V3 unter Statistical Models zuerst „Daten prüfen“ wählen. Modelle einze
 
 M01 enthält nur edges, M02 ergänzt J für H01a. M03 bis M06 enthalten edges, gwdegree, gwesp, F, G und P. M03 ergänzt B, M04 ergänzt J, M05 beide Terme. M06 ergänzt zusätzlich das Produkt J × F für H02. Gleiche fachliche Schlüssel gelten als Übereinstimmung. Die bestehende Behandlung von Sonstiges bleibt erhalten.
 
-Die festen Decays 3 für GWDegree und 1,5 für GWESP sind veränderbare Startannahmen für dichte Netzwerke. Die Strukturmodelle starten bei der beobachteten Dichte mit sonst neutralen Koeffizienten. Ergebnisse mit fehlgeschlagener Schätzung oder erkannten Konvergenzfehlern werden verworfen. Die ersten Simulationsvergleiche umfassen Kanten, Streuung der Grade und Dreiecke. Vor der wissenschaftlichen Interpretation separat Kettenverlauf, Durchmischung, Degenerierung, weitere Gütemaße und Sensitivität prüfen. Die räumliche Überschneidung misst keine zeitgleichen Begegnungen.
+Die zweite Kalibrierung verwendet feste Decays 1,5 für GWDegree und 0,75 für GWESP. Diese Einstellungen sind eine vorläufige Änderung der Modellparametrisierung. Das ursprüngliche Wertepaar 3 / 1,5 ist im Editor für einen expliziten Vergleich verfügbar. Die Strukturmodelle nutzen den dyadenbedingten Pseudolikelihood-Startwert und eine längere MCMC-Simulation. Die finale Schätzung bleibt MCMLE. Es erfolgt kein automatischer Wechsel zu einer anderen Formel oder zu MPLE bei einem Fehler. Die Anpassung muss vor der wissenschaftlichen Freigabe mit den Forschungsdaten überprüft werden. Vollständige R-Fehlerdetails können auch bei vollständig fehlgeschlagenen Läufen exportiert werden. Ergebnisse mit fehlgeschlagener Schätzung oder erkannten Konvergenzfehlern werden verworfen. Die ersten Simulationsvergleiche umfassen Kanten, Streuung der Grade und Dreiecke. Vor der wissenschaftlichen Interpretation separat Kettenverlauf, Durchmischung, Degenerierung, weitere Gütemaße und Sensitivität prüfen. Die räumliche Überschneidung misst keine zeitgleichen Begegnungen.
 
 ## Datenschutz und Betrieb
 

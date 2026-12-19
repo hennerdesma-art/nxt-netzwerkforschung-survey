@@ -1,8 +1,8 @@
 /* NXT · versioned model library. Only numeric matrices enter the isolated R worker. */
 (function(root){
   'use strict';
-  const version='NXT-JA-1.0.0',seed=20261219;
-  const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
+  const version='NXT-JA-1.1.0',seed=20261219;
+  const controls=['gwdegree(1.5, fixed = TRUE)','gwesp(0.75, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[
     ['M01','Basis','Kantendichte','Wie häufig ist fachlicher Austausch im Gesamtnetz?',[]],
@@ -28,6 +28,8 @@
     if(keys.has('JF')&&!(keys.has('J')&&keys.has('F')))throw Error('Die Interaktion JF benötigt J und F als Haupteffekte.');
     return ['net ~ edges',...terms].join(' +\n  ');
   }
+  // Historical specification retained for an explicitly selected sensitivity run.
+  const previousFormula=id=>models.find(m=>m.id===id)?.formula.replace("gwdegree(1.5, fixed = TRUE)","gwdegree(3, fixed = TRUE)").replace("gwesp(0.75, fixed = TRUE)","gwesp(1.5, fixed = TRUE)");
   function inputs(data){
     return ['Y','F','G','P','B','J'].map(k=>{
       const m=data[k],n=data.Y.length;
@@ -51,17 +53,21 @@ record_warning <- function(w) {
   warn <<- unique(c(warn, conditionMessage(w)))
   invokeRestart("muffleWarning")
 }
-fit <- withCallingHandlers(ergm(spec, estimate="MLE",
-  control=control.ergm(seed=${seed}, parallel=0, MCMLE.maxit=40,
-    ${code.includes("gw")?'init=c(qlogis(mean(Y[upper.tri(Y)])), rep(0, '+(code.split("+").length-1)+')), MCMC.prop.weights="random",':""}
-    MCMLE.interval=512, MCMLE.burnin=16384, MCMLE.samplesize=512,
-    MCMLE.effectiveSize=64, MPLE.nonident="error", MPLE.nonvar="error")),
-  warning=record_warning)
+# The revised fixed decay values are a calibration candidate, not scientific validation.
+# Start from the dyad-conditional pseudolikelihood; use MLE for the final estimate.
+fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",
+  control=control.ergm(seed=${seed}, parallel=0, MCMLE.maxit=60,
+    MCMC.prop.weights="random", MCMLE.interval=1024, MCMLE.burnin=32768, MCMLE.samplesize=768,
+    MCMLE.effectiveSize=128, MPLE.nonident="error", MPLE.nonvar="error",
+    MCMLE.steplength.solver="lpsolve")),
+  warning=record_warning),
+  error=function(e) stop(paste0("Schätzung: ",conditionMessage(e),
+    if(length(warn)) paste0(" | R-Warnungen: ", paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE))
 beta <- coef(fit)
 se <- sqrt(diag(vcov(fit)))
 if (isTRUE(fit$failure) || any(grepl("did not converge|not converged|not mix|failed to converge|degeneracy|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)) || any(!is.finite(c(beta,se))) || any(se<=0) ||
     length(beta)!=length(se) || length(beta)!=${code.split('+').length})
-  stop("Keine stabile, vollständige Schätzung verfügbar.")
+  stop(paste0("Keine stabile, vollständige Schätzung verfügbar.", if(length(warn)) paste0(" | R-Warnungen: ",paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE)
 z <- beta/se
 terms_out <- data.frame(term=names(beta), beta=unname(beta), se=unname(se),
   low=unname(beta-qnorm(.975)*se), high=unname(beta+qnorm(.975)*se),
@@ -94,6 +100,6 @@ result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   seed=${seed},version="${version}")
 if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",digits=12)) else result`;
   }
-  const api=Object.freeze({models,version,seed,compile,inputs,script});
+  const api=Object.freeze({models,version,seed,compile,inputs,script,previousFormula});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTERGM=api;
 })(globalThis);

@@ -394,22 +394,35 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.match(await lab.locator('.er-stats').innerText(),/8 \/ 8/);
       await lab.locator('[data-id="M06"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(JF\)/);
+      assert.match(await lab.locator('#er-code').inputValue(),/gwesp\(0\.75/);
+      await lab.locator('[data-er="previous"]').click();
+      assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
+      await lab.locator('[data-er="reset"]').click();
+      assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(1\.5,/);
       await lab.locator('#er-code').fill('net ~ edges + unknown(1)');
       await lab.locator('[data-er="run"]').click();
       await lab.locator('.er-status').getByText(/Zulässig/).waitFor({timeout:4000});
       assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
       await lab.locator('[data-er="reset"]').click();
-      await lab.locator('[data-id="M02"]').click();
       // Exercise UI/result handling offline. Actual WebR is tested separately.
       await p.evaluate(()=>{
         window.NXTRuntime={create(progress){return {close(){},async run(code){
           if(!code.includes('set.seed(')||!code.includes('matrix(c('))throw Error('Missing numeric model input');
           progress('Modell wird geschätzt und geprüft');
+          if(code.includes('edgecov(JF)'))throw Error('Unconstrained MCMC sampling did not mix at all. Testdiagnose');
           return {terms:[{term:'edgecov.J',beta:0.3,se:0.1,low:0.104,high:0.496,p:0.003,odds:1.35}],
             gof:[{measure:'Kanten',observed:10,mean:11,low:5,high:17}],packages:{ergm:'synthetic'},
             warnings:[],seed:20261219,version:'synthetic',AIC:30,BIC:31,logLik:-14};
         }}}};
       });
+      await lab.locator('[data-er="run"]').click();
+      await lab.getByText('R-Fehlerdetails',{exact:true}).waitFor({timeout:8000});
+      await lab.getByText('R-Fehlerdetails',{exact:true}).click();
+      assert.match(await lab.locator('details[open] pre').innerText(),/Testdiagnose/);
+      const [failureLog]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="save"]').click()]);
+      const failed=JSON.parse(fs.readFileSync(await failureLog.path(),'utf8'));
+      assert.match(failed.errorDetails.M06,/Testdiagnose/);
+      await lab.locator('[data-id="M02"]').click();
       await lab.locator('[data-er="run"]').click();
       await lab.locator('[data-er-scale]').waitFor({timeout:5000});
       await lab.locator('[data-er-scale]').selectOption('odds');

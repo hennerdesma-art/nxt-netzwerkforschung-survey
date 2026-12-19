@@ -22,7 +22,7 @@ if(parent!==window && self.origin==='null'){
         try{
           const answer=await r.evalRString('local({\n'+e.data+'\n})');
           send('result',JSON.parse(answer));
-        }catch(error){send('error',String(error.message).slice(0,600));}
+        }catch(error){send('error',String(error.message).slice(0,2000));}
       };
       send('ready');
     }catch(error){send('fatal',String(error.message).slice(0,400));}
