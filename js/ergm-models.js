@@ -41,7 +41,7 @@
 # Y, F, G, P, B und J sind symmetrisch und haben dieselbe Personenfolge.
 suppressPackageStartupMessages(library(ergm))
 suppressPackageStartupMessages(library(network))
-suppressPackageStartupMessages(library(jsonlite))
+export_json <- requireNamespace("jsonlite", quietly=TRUE)
 set.seed(${seed})
 JF <- J * F
 net <- network(Y, directed=FALSE, loops=FALSE, matrix.type="adjacency")
@@ -87,12 +87,12 @@ checks <- safe({
     high=apply(sim,1,quantile,.975),row.names=NULL)
 })
 if(!is.data.frame(checks)) checks <- data.frame()
-versions <- vapply(c("ergm","network","jsonlite","coda"),function(pkg)as.character(packageVersion(pkg)),character(1))
+versions <- vapply(c("ergm","network",if (export_json) "jsonlite","coda"),function(pkg)as.character(packageVersion(pkg)),character(1))
 result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   iterations=if(is.null(fit$iterations)) NA_integer_ else as.integer(fit$iterations)[1],
   gof=checks,warnings=I(warn),R=R.version.string,packages=as.list(versions),
   seed=${seed},version="${version}")
-as.character(toJSON(result,auto_unbox=TRUE,na="null",digits=12))`;
+if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",digits=12)) else result`;
   }
   const api=Object.freeze({models,version,seed,compile,inputs,script});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTERGM=api;
