@@ -18,6 +18,8 @@ const X={Y:matrix(()=>+(random()<.58)),J:matrix((i,j)=>{
   return a.reduce((s,x,k)=>s+x*b[k],0)/a.reduce((s,x,k)=>s+(x||b[k]),0);
 }),F:matrix((i,j)=>+(groups[i][0]!==groups[j][0])),G:matrix((i,j)=>+(groups[i][1]===groups[j][1])),
 B:matrix((i,j)=>+(groups[i][2]===groups[j][2])),P:matrix((i,j)=>days[i].reduce((s,x,k)=>s+x*days[j][k],0))};
+const a6=groups.map((_,i)=>i>=6);
+X.L=matrix((i,j)=>+(a6[i]&&a6[j]));
 console.log(lib.inputs(X));
 for(const m of lib.models){
   console.log('local({');
@@ -44,4 +46,15 @@ console.log('local({ G <- F; err <- tryCatch({');
 console.log(lib.script(lib.models[4].formula));
 console.log('NULL }, error=function(e)e); stopifnot(inherits(err,"error"),grepl("Rangdefizienter", conditionMessage(err))); cat("NXT rank-deficient design rejected.\\n") })');
 
+// Dedicated sparse fixture with the same number of missing dyads as the intended cohort.
+X.Y=matrix(()=>+(random()<.26));
+for(let i=0;i<8;i++)X.Y[i][i+1]=X.Y[i+1][i]=null;
+console.log(lib.inputs(X));
+for(const index of [0,1,4,5]){
+  console.log('local({');
+  console.log(lib.script(lib.models[index].formula));
+  console.log('stopifnot(result$observed==622, result$missing==8, checks$observed[1]==sum(Y,na.rm=TRUE)/2, nrow(checks)==3, all(is.finite(terms_out$beta)))');
+  if(!index)console.log('stopifnot(abs(plogis(beta[1])-mean(Y[u]))<1e-5)');
+  console.log('cat("B3 missing-data '+lib.models[index].id+' passed.\\n") })');
+}
 require('./nxt-analysis.cjs');

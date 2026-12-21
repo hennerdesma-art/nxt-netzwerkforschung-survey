@@ -1,12 +1,12 @@
 /* NXT · versioned model library. Only numeric matrices enter the isolated R worker. */
 (function(root){
   'use strict';
-  const version='NXT-JA-1.3.0',seed=20261219;
-  const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
+  const version='NXT-B3-1.4.0',seed=20261219;
+  const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)','edgecov(L)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[
-    ['M01','Basis','Kantendichte','Wie häufig ist fachlicher Austausch im Gesamtnetz?',[]],
-    ['M02','Jaccard','H01a','Geht eine größere räumliche Überschneidung mit häufigerem Austausch einher?',[jaccard]],
+    ['M01','Basis','Kantendichte','Wie häufig sind regelmäßige Austauschbeziehungen?',[]],
+    ['M02','Jaccard','H01a','Geht eine größere räumliche Überschneidung mit einer höheren Wahrscheinlichkeit für regelmäßigen Austausch einher?',[jaccard]],
     ['M03','Gebäude','H01b · Vergleich','Wie hängt ein gemeinsames Bürogebäude mit Austausch zusammen?',[...controls,building]],
     ['M04','Jaccard mit Kontrollen','H01b · Vergleich','Wie verändert sich der Jaccard-Koeffizient mit Netzwerk- und Personenkontrollen?',[...controls,jaccard]],
     ['M05','Gebäude und Jaccard','H01b · Hauptmodell','Besteht auch bei gleichem Gebäudestatus ein Zusammenhang zwischen räumlicher Überschneidung und Austausch?',[...controls,building,jaccard]],
@@ -18,7 +18,7 @@
     if(!/^net~edges(\+|$)/.test(s))throw Error('Die Formel muss mit net ~ edges beginnen.');
     const keys=new Set();
     const terms=s.split('+').slice(1).map(t=>{
-      const cov=/^edgecov\((J|G|P|B|F|JF)\)$/.exec(t);
+      const cov=/^edgecov\((J|G|P|B|F|JF|L)\)$/.exec(t);
       const gw=/^(gwdegree|gwesp)\((\d{1,2}(?:\.\d{1,4})?),fixed=TRUE\)$/.exec(t);
       if(!cov&&!(gw&&+gw[2]>0&&+gw[2]<=10))throw Error('Zulässig sind die angegebenen edgecov-Terme und gwdegree oder gwesp mit festem Decay über 0 bis 10.');
       const key=(cov||gw)[1];
@@ -56,10 +56,10 @@
     return plan;
   }
   function inputs(data){
-    return ['Y','F','G','P','B','J'].map(k=>{
+    return ['Y','F','G','P','B','J',...(data.L?['L']:[])].map(k=>{
       const m=data[k],n=data.Y.length;
-      if(m.length!==n||m.some((r,i)=>r.length!==n||r.some((v,j)=>!Number.isFinite(v)||v!==m[j][i]||i===j&&v!==0)))throw Error('Ungültige Modellmatrix');
-      return k+' <- matrix(c('+m.map(row=>row.join(',')).join(',\n')+'), nrow='+n+', byrow=TRUE)';
+      if(m.length!==n||m.some((r,i)=>r.length!==n||r.some((v,j)=>(!(k==='Y'&&v===null)&&!Number.isFinite(v))||v!==m[j][i]||((k==='Y'||k==='L')&&v!==null&&v!==0&&v!==1)||i===j&&v!==0)))throw Error('Ungültige Modellmatrix');
+      return k+' <- matrix(c('+m.map(row=>row.map(v=>v===null?'NA':v).join(',')).join(',\n')+'), nrow='+n+', byrow=TRUE)';
     }).join('\n');
   }
   function script(formula,runSeed=seed){
@@ -67,14 +67,17 @@
     if(!Number.isInteger(runSeed)||![seed,seed+2].includes(runSeed))throw Error('Ungültiger Seed.');
     const parts=code.split(' +\n  '),dyadic=parts.filter(t=>!/^gw(?:degree|esp)\(/.test(t)),positions=parts.map((t,i)=>dyadic.includes(t)?i+1:null).filter(Boolean);
     const structural=dyadic.length!==parts.length, covars=dyadic.slice(1).map(t=>t.match(/^edgecov\((\w+)\)$/)[1]);
-    return `# ${version} · A mit Büro · B1 OR
-# Y, F, G, P, B und J sind symmetrisch und haben dieselbe Personenfolge.
+    return `# ${version} · J gemäß Eingabe · B1 OR und B3-Mittel >= 3, NA = unbekannt
+# Y, F, G, P, B, optional L und J sind symmetrisch und haben dieselbe Personenfolge.
 suppressPackageStartupMessages(library(ergm))
 suppressPackageStartupMessages(library(network))
 export_json <- requireNamespace("jsonlite", quietly=TRUE)
 set.seed(${runSeed})
 JF <- J * F
+missing_mask <- is.na(Y)
 net <- network(Y, directed=FALSE, loops=FALSE, matrix.type="adjacency")
+observed_matrix <- as.matrix(net,matrix.type="adjacency")
+stopifnot(all(is.na(observed_matrix)==missing_mask), all(observed_matrix[!missing_mask]==Y[!missing_mask]))
 spec <- ${code}
 warn <- character()
 record_warning <- function(w) {
@@ -82,7 +85,7 @@ record_warning <- function(w) {
   invokeRestart("muffleWarning")
 }
 # Assess the fixed dyadic design before attempting MCMLE.
-u <- upper.tri(Y)
+u <- upper.tri(Y) & !missing_mask
 design <- cbind(edges=rep(1,sum(u))${covars.map(k=>', '+k+'='+k+'[u]').join('')})
 design_rank <- qr(design)$rank
 if (design_rank < ncol(design)) stop("Kontrollvariablen: Rangdefizienter dyadischer Modellaufbau.",call.=FALSE)
@@ -156,6 +159,10 @@ if (!is.null(fit$sample) && ${structural ? 'TRUE':'FALSE'}) {
 # Out-of-model checks. Compare with networks simulated from the fitted ERGM.
 metrics <- function(x) {
   a <- as.matrix(x, matrix.type="adjacency")
+  # Project observations and simulations onto the identical observed dyads.
+  # Zeros here only remove masked contributions to counts, never fit the model.
+  a[missing_mask] <- 0
+  stopifnot(!anyNA(a))
   c(sum(a)/2,sd(rowSums(a)),sum((a %*% a)*a)/6)
 }
 set.seed(${runSeed+1})
@@ -169,7 +176,7 @@ checks <- safe({
 })
 if(!is.data.frame(checks)) checks <- data.frame()
 versions <- vapply(c("ergm","network",if (export_json) "jsonlite","coda"),function(pkg)as.character(packageVersion(pkg)),character(1))
-result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
+result <- list(observed=sum(u),missing=sum(upper.tri(Y)&missing_mask),edges=sum(Y[u]),terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   iterations=if(is.null(fit$iterations)) NA_integer_ else as.integer(fit$iterations)[1],
   gof=checks,chain=chain_checks,trace_blocks=unname(trace_blocks),messages=I(trace_messages),design=list(rank=design_rank,columns=ncol(design),kappa=design_kappa),
   initialization="${structural ? "dyadic-MLE" : "default"}",warnings=I(warn),R=R.version.string,packages=as.list(versions),

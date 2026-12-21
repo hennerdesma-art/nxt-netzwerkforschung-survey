@@ -395,7 +395,13 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       await lab.locator('[data-er="analysis"]').click();
       await lab.locator('.na-report').waitFor({timeout:15000});
       assert.equal(await lab.locator('.na-effect').count(),6);
-      assert.equal(await lab.locator('[aria-label="MRQAP-Ergebnisse"] tbody tr').count(),5);
+      assert.equal(await lab.locator('[aria-label="MRQAP-Ergebnisse"] tbody tr').count(),2);
+      assert.match(await lab.locator('.na-report').innerText(),/M08/);
+      assert.match(await lab.locator('.er-stats').innerText(),/27 \/ 28/);
+      const [inputFile]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="script"]').click()]);
+      const dataScript=fs.readFileSync(await inputFile.path(),'utf8');
+      assert.match(dataScript,/^Y <- matrix\(c\([^)]*NA/m);
+      assert.match(dataScript,/edgecov\(L\)/);
       assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
       const [compareFile]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="csv"]').click()]);
       assert.match(fs.readFileSync(await compareFile.path(),'utf8'),/M06;JF;/);
@@ -454,6 +460,12 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.ok(!stage.runs.some(r=>r.id==='M05'),'Calibration must not overwrite hypothesis runs');
       await lab.locator('[data-er="editor"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
+      await lab.locator('[data-er="full"]').click();
+      await lab.getByText('Schnellanalyse beendet. R · 5 von 6',{exact:false}).waitFor({timeout:15000});
+      const [fullFile]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="save"]').click()]);
+      const full=JSON.parse(fs.readFileSync(await fullFile.path(),'utf8'));
+      assert.equal(full.missing,1);assert.equal(full.observed,27);assert.equal(full.runs.length,5);
+      assert.equal(full.comparisonRun.known,27);
       await p.setViewportSize({width:390,height:844});
       assert.ok(await lab.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Mobile ERGM width');
       await p.setViewportSize({width:1440,height:950});

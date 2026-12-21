@@ -21,7 +21,7 @@ assert.throws(()=>j.prepare(input,pairs.slice(1)));
 assert.throws(()=>j.prepare(input,[...pairs,pair(0,1)]));
 assert.throws(()=>j.prepare(input,[...pairs.slice(1),{...pair(1,2),common_presence_days:null}]));
 assert.ok(!m.inputs(prepared.data).includes('P001'));
-assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,7,7,8,9]);
+assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,8,8,9,10]);
 for(const model of m.models)assert.ok(m.script(model.formula).includes('spec <- '+model.formula));
 for(const model of m.models.slice(2)){
   assert.match(model.formula,/gwdegree\(3, fixed = TRUE\)/);
@@ -53,3 +53,19 @@ assert.deepEqual(batch.parse(m.inputs(fake)),fake);
 assert.throws(()=>batch.parse(m.inputs(prepared.data)));
 assert.match(batch.makeBatch(fake),/M05-original-repeat/);
 console.log('AP03–07 | Jaccard, OR coding, controls, missingness, six R formulas and safe editor verified.');
+
+const b3=require('../js/b3-data.js');
+const score=(a,b)=>b3.classify({tie_or:true,frequency_ab:a,frequency_ba:b,frequency_mean:a==null?b:b==null?a:(a+b)/2});
+assert.equal(score(2,3),0);
+assert.equal(score(2,4),1);
+assert.equal(score(3,null),1);
+assert.equal(score(null,null),null);
+assert.equal(b3.classify({tie_or:false,frequency_mean:null}),0);
+assert.throws(()=>score(0,4));
+assert.throws(()=>b3.classify({tie_or:true,frequency_ab:2,frequency_ba:3,frequency_mean:3}));
+fake.L=fake.G;fake.Y[0][1]=fake.Y[1][0]=null;
+assert.deepEqual(batch.parse(m.inputs(fake)),fake);
+assert.throws(()=>m.inputs({...fake,J:fake.Y}));
+const team=b3.teamMatrix(['x','y'],[{person_code:'x',building:'D',floor:'EG'},{person_code:'y',building:'D',floor:'UG1'}],
+  [{person_code:'x',question_key:'C5_Ankunft'},{person_code:'x',category:'Sanitaer',building:'16',floor:'OG1'}]);
+assert.equal(team.matrix[0][1],.5);
