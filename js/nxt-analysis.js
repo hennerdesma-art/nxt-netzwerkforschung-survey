@@ -12,15 +12,19 @@
   function prepare(data){
     const n=data.Y.length, pairs=[], index=Array.from({length:n},()=>zeros(n));
     if(n<4)throw Error('Mindestens vier Personen erforderlich.');
-    for(const k of ['Y','F','G','P','B','J']){
+    for(const k of ['Y','F','G','P','B','J',...(data.L?['L']:[])]){
       const a=data[k];
-      if(a.length!==n||a.some((r,i)=>r.length!==n||r.some((v,j)=>!Number.isFinite(v)||v!==a[j][i]||
-        (i===j&&v!==0)||v<0||v>(k==='P'?5:1)||(k!=='J'&&!Number.isInteger(v)))))throw Error('Ungültige Matrix '+k);
+      if(a.length!==n||a.some((r,i)=>r.length!==n||r.some((v,j)=>v!==a[j][i]||(!(k==='Y'&&v===null&&data.freq)&&(!Number.isFinite(v)||
+        (i===j&&v!==0)||v<0||v>(k==='P'?5:1)||(k!=='J'&&!Number.isInteger(v)))))))throw Error('Ungültige Matrix '+k);
     }
     for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
       index[i][j]=index[j][i]=pairs.length;
       const row={i,j,one:1};
-      for(const k of ['Y','F','G','P','B','J'])row[k]=data[k][i][j];
+      for(const k of ['Y','F','G','P','B','J',...(data.L?['L']:[])])row[k]=data[k][i][j];
+      if(data.freq){
+        row.freq=data.freq[i][j];row.mode=data.mode[i][j];row.Y1=data.Y1[i][j];
+        if(row.Y!==(row.Y1?(row.freq==null?null:+(row.freq>=3)):0))throw Error('B3-Kodierung inkonsistent.');
+      }
       row.JF=row.J*row.F;pairs.push(row);
     }
     const y=pairs.map(p=>p.Y);
@@ -75,9 +79,9 @@
   function tetrads({n,pairs,index}){
     const edge=(i,j)=>pairs[index[i][j]],out=[],used=new Set();
     function compare(a,b,c,d){
-      if(a.Y!==b.Y||c.Y!==d.Y||a.Y===c.Y)return;
+      if([a,b,c,d].some(x=>x.Y===null)||a.Y!==b.Y||c.Y!==d.Y||a.Y===c.Y)return;
       const r={};
-      for(const k of specs[5])r[k]=(a.Y?1:-1)*(a[k]+b[k]-c[k]-d[k]);
+      for(const k of [...specs[5],...('L' in a?['L']:[])])r[k]=(a.Y?1:-1)*(a[k]+b[k]-c[k]-d[k]);
       out.push(r);used.add(a.i);used.add(a.j);used.add(b.i);used.add(b.j);
     }
     for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)for(let k=j+1;k<n;k++)for(let l=k+1;l<n;l++){
@@ -133,10 +137,61 @@
   function gof(ctx,beta){
     const random=rng(seed+1),observed=metrics(ctx,ctx.y);
     const pr=ctx.pairs.map(row=>1/(1+Math.exp(-Object.keys(beta).reduce((s,k)=>s+beta[k]*row[k],0))));
-    const sims=Array.from({length:200},()=>metrics(ctx,pr.map(p=>+(random()<p))));
+    const sims=Array.from({length:200},()=>metrics(ctx,pr.map((p,i)=>ctx.y[i]===null?null:+(random()<p))));
     return ['Kanten','Streuung der Grade','Dreiecke'].map((measure,i)=>{
       const v=sims.map(a=>a[i]).sort((a,b)=>a-b);
       return {measure,observed:observed[i],low:v[4],high:v[195],mean:v.reduce((a,b)=>a+b)/v.length};
+    });
+  }
+  function ranks(values){
+    const order=values.map((v,i)=>i).sort((a,b)=>values[a]-values[b]),out=zeros(values.length);
+    for(let i=0;i<order.length;){
+      let j=i+1;
+      while(j<order.length&&values[order[i]]===values[order[j]])j++;
+      for(let k=i;k<j;k++)out[order[k]]=(i+1+j)/2;
+      i=j;
+    }
+    return out;
+  }
+  function basis(rows,keys){
+    const Q=[];
+    for(const k of ['one',...keys]){
+      const r=residual(residual(rows.map(x=>x[k]),Q),Q),len=Math.sqrt(dot(r,r));
+      if(!(len>1e-8))throw Error('Kontrollen nicht unabhängig.');
+      Q.push(r.map(v=>v/len));
+    }
+    return Q;
+  }
+  // Exploratory predictor-residual permutations. Only J is relabelled; neither
+  // the outcome nor its sparse support moves. No inferential p-value is released.
+  function ordinal(ctx,controls,count=9999){
+    const all=ctx.pairs,rows=all.filter(p=>p.freq!=null),df=rows.length-controls.length-2;
+    if(df<1)throw Error('Zu wenige B3-Angaben.');
+    const Q=basis(rows,controls),rank=ranks(rows.map(r=>r.freq)),y=residual(rank,Q),yy=dot(y,y);
+    const x=residual(rows.map(r=>r.J),Q),xx=dot(x,x),xy=dot(x,y);
+    if(!(xx>1e-10&&yy>1e-10&&xx*yy-xy*xy>1e-10))throw Error('Fehlende Variation in B3 oder Jaccard.');
+    const result={controls,n:rows.length,slope:xy/xx,t:xy*Math.sqrt(df/(xx*yy-xy*xy)),p:null,seed,count,method:'B3 midranks / residual permutation of J on full network / fixed outcome support'};
+    const full=residual(all.map(p=>p.J),basis(all,controls)),random=rng(seed);
+    const perm=Array.from({length:ctx.n},(_,i)=>i),tmp=zeros(rows.length),values=[];
+    for(let b=0;b<count;b++){
+      for(let i=perm.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}
+      for(let k=0;k<rows.length;k++){
+        const {i,j}=rows[k];tmp[k]=full[ctx.index[perm[i]][perm[j]]];
+      }
+      let ss=dot(tmp,tmp);
+      for(const q of Q)ss-=dot(q,tmp)**2;
+      const z=dot(tmp,y),denom=ss*yy-z*z;
+      if(denom>1e-10)values.push(z*Math.sqrt(df/denom));
+    }
+    values.sort((a,b)=>a-b);
+    result.valid=values.length;
+    result.range=values.length===count?[values[Math.floor(.025*count)],values[Math.floor(.975*count)]]:null;
+    return result;
+  }
+  function modeSummary(pairs){
+    return ['S','G','B',null].map(mode=>{
+      const values=pairs.filter(p=>p.Y1===1&&p.mode===mode).map(p=>p.J);
+      return {mode,n:values.length,mean:values.length?values.reduce((s,v)=>s+v,0)/values.length:null};
     });
   }
   function run(data,progress=()=>{}){
@@ -144,21 +199,41 @@
     const safe=fn=>{try{return fn();}catch(e){return {error:e.message};}};
     progress('Vierergruppen werden geprüft',0);
     const {out,contributors}=tetrads(ctx);
-    specs.forEach((keys,i)=>{
+    const observed=ctx.pairs.filter(p=>p.Y!==null);
+    specs.forEach((terms,i)=>{
+      const keys=data.L&&i>=2?[...terms,'L']:terms;
       const id='M0'+(i+1),target=[null,'J','B','J','J','JF'][i];
       progress(id+' · Logit und Modellgüte',i*3+1);
-      const base=safe(()=>logit(ctx.pairs,['one',...keys]));
+      const base=safe(()=>logit(observed,['one',...keys]));
       if(base.beta)base.gof=gof(ctx,base.beta);
       progress(id+' · Tetraden-Logit',i*3+2);
       const adjusted=i?safe(()=>logit(out,keys,true)):null;
-      progress(id+' · MRQAP',i*3+3);
-      const test=i?safe(()=>qap(ctx,keys,target)):null;
+      progress(id+' · Vergleich',i*3+3);
+      const test=i&&!data.freq?safe(()=>qap(ctx,keys,target)):null;
       rows.push({id,keys,target,base,adjusted,test});
     });
-    return {rows,seed,contributors,contrasts:out.length,degreeRange:[Math.min(...degree),Math.max(...degree)],
-      method:'Logit, Tetrad Logit, Freedman-Lane MRQAP (two-sided t)',gofSimulations:200,gofSeed:seed+1};
+    const extra={};
+    if(data.freq){
+      progress('M07 · B3-Ränge und Jaccard',18);
+      extra.ordinal=[[],['F','G','P','B','L']].map(keys=>safe(()=>ordinal(ctx,keys)));
+      progress('M08 · Spontaner Austausch',19);
+      extra.modes=modeSummary(ctx.pairs);
+      extra.known=observed.length;
+      extra.frequencyCounts=Array.from({length:9},(_,i)=>ctx.pairs.filter(p=>p.freq===1+i/2).length);
+      extra.sensitivity={};
+      const controls=['one','F','G','P','B','J','L'];
+      for(const v of [0,1])extra.sensitivity['missing'+v]=safe(()=>logit(ctx.pairs.map(p=>({...p,Y:p.Y??v})),controls));
+      extra.sensitivity.withoutPresence=safe(()=>logit(observed,controls.filter(k=>k!=='P')));
+      if(data.alt)extra.sensitivity.team=safe(()=>{
+        const alt=observed.map(p=>({...p,J:data.alt[p.i][p.j]}));
+        if(alt.some(p=>!Number.isFinite(p.J)))throw Error('Etagenüberschneidung undefiniert.');
+        return logit(alt,controls);
+      });
+    }
+    return {...extra,rows,seed,contributors,contrasts:out.length,degreeRange:[Math.min(...degree),Math.max(...degree)],
+      method:data.freq?'B3 observed Logit, Tetrad Logit, rank MRQAP diagnostic, B4 summary':'Logit, Tetrad Logit, Freedman-Lane MRQAP (two-sided t)',gofSimulations:200,gofSeed:seed+1};
   }
-  if(typeof module==='object'&&module.exports)module.exports={run,prepare,tetrads,logit,qap,metrics};
+  if(typeof module==='object'&&module.exports)module.exports={run,prepare,tetrads,logit,qap,metrics,ordinal,ranks};
   else root.onmessage=({data})=>{
     try{const result=run(data,(phase,step)=>root.postMessage({phase,step}));root.postMessage({result});}
     catch(e){root.postMessage({error:e.message});}

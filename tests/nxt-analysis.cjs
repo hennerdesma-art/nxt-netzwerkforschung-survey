@@ -52,3 +52,20 @@ f <- glm.fit(x,rep(1,nrow(x)),family=binomial(),intercept=FALSE)
 stopifnot(f$converged,nrow(x)==${fit.contrasts},abs(f$coefficients[5]-(${rows[4].adjusted.beta.J}))<1e-6)
 cat("Local comparison engine passed independent R checks.\\n")
 `);
+
+assert.deepEqual(Array.from(engine.ranks([2,4,2,3])),[1.5,4,1.5,3]);
+const masked={...data,Y1:data.Y,L:matrix(n,(i,j)=>+(i>5&&j>5)),mode:matrix(n,()=>'S'),
+  freq:matrix(n,(i,j)=>data.Y[i][j]?Math.floor(random()*5)+1:null)};
+for(let i=1;i<=8;i++)masked.freq[0][i]=masked.freq[i][0]=null;
+masked.Y=matrix(n,(i,j)=>!data.Y[i][j]?0:masked.freq[i][j]===null?null:+(masked.freq[i][j]>=3));
+const extra=engine.run(masked);
+assert.equal(extra.known,622);
+assert.equal(extra.ordinal[1].valid,9999);
+assert.equal(extra.ordinal[1].p,null);
+assert.equal(extra.rows[4].base.pairs,622);
+assert.equal(extra.rows[4].test,null);
+assert.equal(extra.ordinal[0].n,ctx.y.reduce((a,b)=>a+b)-8);
+console.log(require('../js/ergm-models.js').inputs(masked));
+console.log('freq <- matrix(c('+masked.freq.flat().map(x=>x??'NA').join(',')+'),nrow=36,byrow=TRUE)');
+console.log('u <- upper.tri(Y) & !is.na(freq); d <- data.frame(r=rank(freq[u]),J=J[u],F=F[u],G=G[u],P=P[u],B=B[u],L=L[u])');
+console.log('fit <- lm(r~F+G+P+B+L+J,d); stopifnot(abs(summary(fit)$coefficients["J",3]-('+extra.ordinal[1].t+'))<1e-6); cat("M07 observed t matches R.\\n")');

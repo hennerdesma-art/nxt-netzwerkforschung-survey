@@ -5,15 +5,15 @@
   const esc=x=>String(x??'').replace(/[<>&"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(v,k=3)=>Number.isFinite(v)?v.toLocaleString('de-DE',{minimumFractionDigits:k,maximumFractionDigits:k}):'–';
   const prob=p=>Number.isFinite(p)&&p<.001?'&lt; 0,001':fmt(p);
-  const title=t=>({'edges':'Kanten','edgecov.J':'Jaccard A','edgecov.F':'Fachunterschied',
+  const title=t=>({'edges':'Kanten','edgecov.L':'Beide vor NXT','edgecov.J':'Jaccard A','edgecov.F':'Fachunterschied',
     'edgecov.B':'Gleiches Gebäude','edgecov.P':'Gemeinsame Präsenztage','edgecov.G':'Gleiche Gruppe',
     'edgecov.JF':'Jaccard × Fachunterschied'}[t]||t);
   const fingerprint=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('');
   const method=`<details class="er-info"><summary>Datengrundlage und Modellannahmen</summary>
-    <p>Alle sechs Modelle verwenden dieselben Personen mit Angaben zu Fach, Gruppe, Präsenz und Bürogebäude. Globale Filter ändern diese Stichprobe nicht. B1 bildet eine ungerichtete Kante, sobald eine Person die andere nennt. Selbstbeziehungen sind ausgeschlossen.</p>
+    <p>Alle sechs Modelle verwenden dieselben Personen mit Angaben zu Fach, Gruppe, Präsenz und Bürogebäude. Globale Filter ändern diese Stichprobe nicht. Für M01–M06 gilt mindestens eine B1-Nennung und ein ungerundetes B3-Mittel ab 3. Eine einzelne gültige Angabe genügt. Ohne B3 bleibt eine genannte Beziehung unbekannt (NA). Selbstbeziehungen sind ausgeschlossen.</p>
     <p>Jaccard A berücksichtigt das Büro, weitere Gebäudeetagen, eigenständige Orte und Ankunftsorte. Von den beidseitig bekannten Orten zählen gemeinsame Nennungen im Verhältnis zu allen Nennungen des Paares. Der Wert misst mögliche räumliche Überschneidungen. Der Zeitpunkt eines Aufenthalts ist unbekannt.</p>
-    <p>F = unterschiedliches Fach (1), G = gleiche Mitarbeitergruppe (1), P = gemeinsame Präsenztage (0–5), B = gleiches Bürogebäude (1), J = Jaccard A (0–1), JF = J × F. Die Fachzuordnung folgt den hinterlegten Fachschlüsseln. GWDegree berücksichtigt Gradunterschiede, GWESP den Zusammenhang mit gemeinsamen Kontakten.</p>
-    <p>H01a erwartet einen positiven Zusammenhang. H01b prüft in M05 einen Zusammenhang in beide Richtungen. H02 bezieht sich auf den Interaktionsterm in M06; ein positiver Jaccard-Haupteffekt wird dafür nicht vorausgesetzt. H03 und die Robustheitsvarianten einschließlich Jaccard B bleiben getrennt.</p>
+    <p>F = unterschiedliches Fach (1), G = gleiche Mitarbeitergruppe (1), P = gemeinsame Präsenztage (0–5), B = gleiches Bürogebäude (1), J = Jaccard A (0–1), L = beide bereits vor Gründung der NXT an der Hochschule (A6), JF = J × F. Die Fachzuordnung folgt den hinterlegten Fachschlüsseln. GWDegree berücksichtigt Gradunterschiede, GWESP den Zusammenhang mit gemeinsamen Kontakten.</p>
+    <p>H01a erwartet einen positiven Zusammenhang. H01b prüft in M05 einen Zusammenhang in beide Richtungen. H02 bezieht sich auf den Interaktionsterm in M06; ein positiver Jaccard-Haupteffekt wird dafür nicht vorausgesetzt. M07 untersucht Häufigkeit und M08 die Austauschform explorativ.</p>
     <p>Wald-Tests, zweiseitig, α = 0,05, 95-%-Konfidenzintervalle. Die Ergebnisse sind vorläufig. Konvergenz, Modellgüte und Sensitivität müssen vor der Interpretation beurteilt werden.</p></details>`;
   function download(name,text){
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
@@ -32,7 +32,7 @@
   }
   function diagnostics(a){
     const gof=a.gof||[],deviates=g=>g.observed<g.low||g.observed>g.high,chain=Array.isArray(a.chain)?a.chain:[];
-    return `<h3>Modellgüte</h3><p>Beobachtetes Netzwerk im Vergleich zu 100 simulierten Netzwerken. Der Bereich umfasst die mittleren 95 % der simulierten Werte.</p>
+    return `<h3>Modellgüte</h3><p>Beobachtetes Netzwerk im Vergleich zu 100 simulierten Netzwerken. Der mittlere 95-%-Bereich bezieht sich auf dieselben beobachteten Paare. Unbekannte Kanten tragen zu den Zählungen auf beiden Seiten nichts bei.</p>
       ${gof.length?`<div class="er-scroll"><table><thead><tr><th>Merkmal</th><th>Beobachtet</th><th>Simuliertes Mittel</th><th>95-%-Bereich</th><th>Einordnung</th></tr></thead><tbody>
       ${gof.map(g=>`<tr><th>${esc(g.measure)}</th><td>${fmt(g.observed,2)}</td><td>${fmt(g.mean,2)}</td><td>${fmt(g.low,2)} – ${fmt(g.high,2)}</td><td class="${deviates(g)?'er-alert':''}">${deviates(g)?'Außerhalb':'Innerhalb'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="er-alert">Keine Simulationsdiagnostik verfügbar.</p>'}
       <p>Iterationen ${fmt(a.iterations,0)} · Kleinste effektive Stichprobe der Markov-Kette ${fmt(a.ess,1)}. Bei dyadenunabhängigen Modellen entfällt die MCMC-Diagnostik.</p>
@@ -41,7 +41,7 @@
       ${chain.length?`<p class="${chain.some(c=>!(c.sd>0&&c.ess>=128))?'er-alert':'er-reading'}">${chain.some(c=>!(c.sd>0&&c.ess>=128))?'Mindestens ein Term ohne Streuung oder mit ESS unter 128.':'Alle Terme mit Streuung und ESS ab 128.'} Dies allein belegt keine Konvergenz.</p>`:a.formula?.includes('gw')?'<p class="er-alert">Keine auswertbare Kettendiagnostik.</p>':''}
       ${a.trace_blocks?.length&&chain.length?`<details class="er-info"><summary>Kettenverlauf · Mittelwerte je Zeitblock</summary><div class="er-scroll" tabindex="0"><table><thead><tr><th>Block</th>${chain.map(c=>'<th>'+esc(title(c.term))+'</th>').join('')}</tr></thead><tbody>${a.trace_blocks.map((v,i)=>`<tr><th>${i+1}</th>${[v].flat().map(x=>'<td>'+fmt(x)+'</td>').join('')}</tr>`).join('')}</tbody></table></div></details>`:''}
       ${a.messages?.length?`<details class="er-info"><summary>R-Verlauf</summary><pre>${esc([a.messages].flat().join('\n'))}</pre></details>`:''}
-      ${a.warnings.map(x=>'<p class="er-alert">'+esc(x)+'</p>').join('')}`;
+      ${(a.warnings||[]).map(x=>'<p class="er-alert">'+esc(x)+'</p>').join('')}`;
   }
   function results(a,odds){
     const items=a.terms.map(x=>({...x,label:title(x.term)}));
@@ -84,11 +84,11 @@
       ${plan.filter(p=>entries?.[p.key]?.status==='error').map(p=>`<details class="er-info"><summary>${esc(p.label)} · R-Fehler</summary><pre>${esc(entries[p.key].error)}</pre></details>`).join('')}
       <p>„Berechnet“ ist keine Konvergenzfreigabe. Die Gütemaße, Kettenstreuung und Übereinstimmung beider Seeds müssen beurteilt werden. Detaillierte Resultate und Formeln stehen im Laufprotokoll.</p>`;
   }
-  const label=k=>({J:'Jaccard A',JF:'Jaccard × Fachunterschied',G:'Gleiche Gruppe',P:'Gemeinsame Präsenztage',F:'Fachunterschied',B:'Gleiches Gebäude',one:'Konstante'}[k]||'Konstante');
+  const label=k=>({L:'Beide vor NXT',J:'Jaccard A',JF:'Jaccard × Fachunterschied',G:'Gleiche Gruppe',P:'Gemeinsame Präsenztage',F:'Fachunterschied',B:'Gleiches Gebäude',one:'Konstante'}[k]||'Konstante');
   function report(a){
     const rows=a.rows,failed=rows.flatMap(r=>[r.base,r.adjusted,r.test].filter(x=>x?.error).map(x=>r.id+' · '+x.error));
     const cell=(fit,k)=>fmt(fit?.beta?.[k]);
-    const qap=r=>fmt(r.test?.p,4);
+    for(const x of [...a.ordinal,...Object.values(a.sensitivity)])if(x.error)failed.push(x.error);
     const scale=Math.max(.001,...rows.filter(r=>r.target==='J').flatMap(r=>[r.base,r.adjusted].map(f=>Math.abs(f?.beta?.J||0))));
     const plot=(f,kind)=>{
       const v=f?.beta?.J;
@@ -96,37 +96,53 @@
     };
     return `<div class="na-report">
       <div class="er-line"><h3>Räumliche Überschneidung und Austausch</h3><span class="er-badge">Vorläufig · ${failed.length?'Teilresultate':'Vergleichsrechnung'}</span></div>
-      <p>Gradspanne ${a.degreeRange.join('–')} Kontakte. ${fmt(a.contrasts,0)} vergleichbare Kantenanordnungen aus Vierergruppen mit ${a.contributors} von ${a.n} Personen. Die übrigen Personen bleiben in Logit und MRQAP enthalten.</p>
+      <p>Gradspanne ${a.degreeRange.join('–')} Kontakte. ${fmt(a.contrasts,0)} vergleichbare Kantenanordnungen aus Vierergruppen mit ${a.contributors} von ${a.n} Personen. Das Logit-Modell verwendet alle ${a.known} beobachteten Paare. Unbekannte Kanten sind vom Tetradenvergleich ausgeschlossen.</p>
       ${failed.length?`<details class="er-alert"><summary>${failed.length} Teilrechnungen ohne Ergebnis</summary>${failed.map(x=>'<p>'+esc(x)+'</p>').join('')}</details>`:''}
       <div class="na-grid"><section><h3>Jaccard-Koeffizient β</h3><p>Gemeinsame Skala · Mitte bei 0 · je 1,0 Jaccard</p>
-        ${rows.filter(r=>r.target==='J').map(r=>`<div class="na-pair"><strong>${r.id} · ${r.id==='M02'?'ohne Kontrollen':r.id==='M04'?'mit F, G und P':'zusätzlich mit Gebäude'}</strong>${plot(r.base,'Logit')}${plot(r.adjusted,'Tetraden')}</div>`).join('')}
+        ${rows.filter(r=>r.target==='J').map(r=>`<div class="na-pair"><strong>${r.id} · ${r.id==='M02'?'ohne Kontrollen':r.id==='M04'?'mit F, G, P und L':'zusätzlich mit Gebäude'}</strong>${plot(r.base,'Logit')}${plot(r.adjusted,'Tetraden')}</div>`).join('')}
         <p>Logit behandelt Paare als unabhängig. Tetraden-Logit vergleicht Anordnungen mit derselben Kontaktzahl je Person. Balken zeigen Punktschätzungen ohne Unsicherheitsintervalle.</p></section>
-        <section><h3>Robustheit · MRQAP</h3><p>4.999 Permutationen · zweiseitig · lineares Modell</p>
-          <div class="er-scroll" tabindex="0" role="region" aria-label="MRQAP-Ergebnisse"><table><thead><tr><th>Modell</th><th>Term</th><th>Steigung</th><th>p</th></tr></thead><tbody>
-          ${rows.slice(1).map(r=>`<tr><th>${r.id}</th><td>${r.target}</td><td>${fmt(r.test.slope)}</td><td>${qap(r)}</td></tr>`).join('')}</tbody></table></div>
-          <p>H01a · M02 prüft J ohne Kontrollen. H01b · M05 prüft J bei gleichem Gebäudestatus und gleichen Kontrollen. H02 · M06 prüft den Unterschied der Steigungen (JF).</p>
-          <p>Die p-Werte gelten nur für MRQAP. Bei binären Beziehungen ist dies eine ergänzende Prüfung. Die Tests setzen austauschbare Personenlabels unter der jeweiligen Nullhypothese voraus.</p>
+        <section><h3>M07 · Häufigkeit des Austauschs</h3>
+        <p>Rangbasierte MRQAP · ${a.frequencyCounts.reduce((s,n)=>s+n,0)} Beziehungen mit B3, einschließlich seltener Kontakte.</p>
+        <div class="er-scroll" tabindex="0" role="region" aria-label="MRQAP-Ergebnisse"><table><thead><tr><th>Kontrollen</th><th>Δ Rang je +0,10 J</th><th>t</th></tr></thead><tbody>
+        ${a.ordinal.map((x,i)=>`<tr><th>${i?'F, G, P, B, L':'Keine'}</th><td>${fmt(x.slope*.1,2)}</td><td>${fmt(x.t,2)}</td></tr>`).join('')}</tbody></table></div>
+        <p>Der Rang zeigt die Reihenfolge der B3-Mittelwerte. Der Unterschied gibt keine Zahl von Gesprächen an.</p>
+        <details class="er-info"><summary>Permutationsdiagnostik</summary>
+          ${a.ordinal.map((x,i)=>`<p>${i?'Kontrolliert':'Einfach'} · ${x.error?esc(x.error):fmt(x.valid,0)+' von '+fmt(x.count,0)+' gültig · zentraler t-Bereich '+(x.range?'['+x.range.map(v=>fmt(v,2)).join(' / ')+']':'nicht verfügbar')}</p>`).join('')}
+          <p>Die Auswertung hält die beobachteten B3-Paare fest und vertauscht die Personenlabels der kontrollbereinigten Jaccard-Matrix. Die Austauschbarkeit unter dieser Auswahl ist nicht belegt. Deshalb kein inferenzieller p-Wert.</p>
+        </details></section></div>
+      <div class="na-grid"><section><h3>M08 · Spontaner Austausch</h3>
+        <p>H03 · Alle B1-Beziehungen nach Austauschform, unabhängig von B3. Rein beschreibend.</p>
+        <div class="er-scroll"><table><thead><tr><th>B4</th><th>Paare</th><th>Ø Jaccard A</th></tr></thead><tbody>${a.modes.map((x,i)=>`<tr><th>${['Spontan','Geplant','Beides','Ohne Angabe'][i]}</th><td>${x.n}</td><td>${x.mode&&x.n>=3?fmt(x.mean):'–'}</td></tr>`).join('')}</tbody></table></div>
+        <p>Unter drei Paaren wird kein Mittelwert angezeigt. „Beides“ bleibt eine eigene Kategorie.</p></section>
+        <section><h3>Robustheit · M05 ohne Strukturterme</h3>
+        <p>Jaccard-Koeffizient im einfachen Logit. Je Zeile ändert sich eine Annahme.</p>
+        <div class="er-scroll"><table><thead><tr><th>Vergleich</th><th>β</th></tr></thead><tbody>
+        ${Object.entries({main:rows[4].base,...a.sensitivity}).map(([k,x])=>`<tr><th>${({main:'Beobachtete Paare',missing0:'Unbekannte alle 0',missing1:'Unbekannte alle 1',withoutPresence:'Ohne Präsenz',team:'Etagenmodell'})[k]}</th><td>${cell(x,'J')}</td></tr>`).join('')}</tbody></table></div>
+        ${Object.values(a.sensitivity).filter(x=>x.error).map(x=>'<p>'+esc(x.error)+'</p>').join('')}
+        <p>${a.sensitivity.team?'Etagenmodell mit Büro, Küche, Drucker, Sanitär, Sekretariat und vier Campusorten. '+a.imputed+' Etagen ergänzt, '+a.unresolved+' Angaben ungeklärt.':'Etagenmodell ohne vollständige Ortsquelle nicht verfügbar.'}</p>
         </section></div>
       <h3>Modellgüte der einfachen Logit-Modelle</h3>
-      <p>Beobachtung und zentraler 95-%-Bereich aus 200 Simulationen. Abweichungen zeigen, welche Netzwerkmerkmale das Modell unzureichend abbildet.</p>
+      <p>Beobachtete Teilstruktur und zentraler 95-%-Bereich aus 200 Simulationen mit identischer Beobachtungsmaske. Abweichungen zeigen, welche Netzwerkmerkmale das Modell unzureichend abbildet.</p>
       <div class="er-scroll" tabindex="0" role="region" aria-label="Simulationsvergleich"><table><thead><tr><th>Modell</th><th>Kanten</th><th>Streuung der Grade</th><th>Dreiecke</th></tr></thead><tbody>
       ${rows.map(r=>`<tr><th>${r.id}</th>${r.base.gof?.map(g=>`<td>${fmt(g.observed,2)} · ${fmt(g.low,2)} – ${fmt(g.high,2)}${g.observed<g.low||g.observed>g.high?'<strong class="na-out">Außerhalb</strong>':'<span class="na-in">Innerhalb</span>'}</td>`).join('')||'<td colspan="3">Keine Schätzung</td>'}</tr>`).join('')}</tbody></table></div>
       <details class="er-info"><summary>Alle Koeffizienten und Prüfwerte</summary>
       ${rows.map(r=>`<h3>${r.id} · ${lib.models.find(m=>m.id===r.id).name}</h3>
         <div class="er-scroll" tabindex="0"><table><thead><tr><th>Term</th><th>Logit β</th><th>Tetraden β</th></tr></thead><tbody>
         ${['one',...r.keys].map(k=>`<tr><th>${label(k)}</th><td>${cell(r.base,k)}</td><td>${cell(r.adjusted,k)}</td></tr>`).join('')}</tbody></table></div>
-        ${r.test?.count?`<p>MRQAP · ${label(r.target)} · t = ${fmt(r.test.t)} · 95-%-Bereich der Nullverteilung [${r.test.null95.map(v=>fmt(v)).join(' / ')}] · ${r.test.extreme} mindestens so extreme Werte.</p>`:''}`).join('')}</details>
-      <details class="er-info"><summary>Verfahren und Grenzen</summary><p>F, G, P, B und J folgen den Definitionen unten. M01 schätzt nur die Konstante. Für M03–M06 entfallen GWDegree und GWESP in den Vergleichsrechnungen. Im Tetradenvergleich entfällt auch die Konstante. Gemeinsame Kontakte werden dadurch nicht direkt modelliert. Die Vierergruppen überlappen sich.</p>
-      <p>MRQAP nach Freedman–Lane permutiert die Residuen des reduzierten Modells mit derselben Vertauschung der Zeilen und Spalten. Je Modell wird ein Term geprüft. p = (extreme Werte + 1) / 5.000, ohne Mehrfachtestkorrektur. Die linearen Steigungen sind keine Logit-Koeffizienten. Seed ${a.seed} · Datenstand ${a.hash.slice(0,12)}.</p>
+        `).join('')}</details>
+      <details class="er-info"><summary>Verfahren und Grenzen</summary><p>F, G, P, B, L und J folgen den Definitionen unten. M01 schätzt nur die Konstante. Für M03–M06 entfallen GWDegree und GWESP in den Vergleichsrechnungen. Im Tetradenvergleich entfällt auch die Konstante. Gemeinsame Kontakte werden dadurch nicht direkt modelliert. Die Vierergruppen überlappen sich.</p>
+      <p>M07 nutzt mittlere Ränge bei Bindungen und permutiert Zeilen und Spalten des Jaccard-Residuums synchron. Für die beobachteten Paare werden die Kontrollen erneut herausgerechnet. Explorative Anpassung für unvollständige Zielmatrizen. Seed ${a.seed} · Datenstand ${a.hash.slice(0,12)}.</p>
       <p>Methoden nach Graham (2017), DOI 10.3982/ECTA12679, und Dekker et al. (2007), DOI 10.1007/s11336-007-9016-1.</p></details>
     </div>`;
   }
   function csv(a){
-    const lines=[['Modell','Term','Logit_Beta','Tetraden_Beta','MRQAP_Steigung','MRQAP_t','MRQAP_p','Permutationen','Seed','N','Paare','Tetraden_Personen','Datenstand','Version']];
+    const lines=[['Modell','Term','Logit_Beta','Tetraden_Beta','Rang_Steigung','MRQAP_t','MRQAP_p','Permutationen','Seed','N','Paare','Tetraden_Personen','Datenstand','Version','Beobachtet','B4_N','B4_Mittel_J']];
     for(const r of a.rows)for(const k of ['one',...r.keys]){
       const t=k===r.target?r.test:null;
-      lines.push([r.id,k,r.base.beta?.[k],r.adjusted?.beta?.[k],t?.slope,t?.t,t?.p,t?.count,a.seed,a.n,a.dyads,a.contributors,a.hash,lib.version]);
+      lines.push([r.id,k,r.base.beta?.[k],r.adjusted?.beta?.[k],t?.slope,t?.t,t?.p,t?.count,a.seed,a.n,a.dyads,a.contributors,a.hash,lib.version,a.known,null,null]);
     }
+    a.ordinal.forEach((x,i)=>lines.push(['M07',i?'J_F_G_P_B_L':'J',null,null,x.slope,x.t,null,x.valid,a.seed,a.n,a.dyads,null,a.hash,lib.version,x.n,null,null]));
+    a.modes.forEach(x=>lines.push(['M08',x.mode||'NA',null,null,null,null,null,null,a.seed,a.n,a.dyads,null,a.hash,lib.version,null,x.n,x.mode&&x.n>=3?x.mean:null]));
     return '\ufeff'+lines.map(row=>row.map(x=>typeof x==='number'?String(x).replace('.',','):x??'').join(';')).join('\r\n');
   }
   function createSession(){
@@ -165,7 +181,7 @@
     }
     function compareLocal(data){
       return new Promise((resolve,reject)=>{
-        const worker=new Worker('../js/nxt-analysis.js?v=ja13');
+        const worker=new Worker('../js/nxt-analysis.js?v=b314');
         const timer=setTimeout(()=>stopWorker?.('Zeitlimit für die Vergleichsrechnung erreicht.'),120000);
         function done(error,result){
           clearTimeout(timer);worker.terminate();stopWorker=null;
@@ -184,10 +200,10 @@
     }
     function overview(locked){
       return `<section class="na-start" aria-label="Analyse starten">
-        <div class="er-line"><div><h3>Vergleichsrechnung für M01–M06</h3>
-        <p>Daten prüfen, Logit-Modelle schätzen und mit Tetraden-Logit sowie MRQAP vergleichen. Verwendet die festgelegten Variablen unabhängig vom R-Editor.</p></div>
-        <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('analysis',comparisonRun?'Vergleich neu berechnen':'Analyse starten',true)+btn('inspect','Daten prüfen')}</div></div>
-        ${locked?`<div role="status" class="na-progress"><span>${esc(phase)}</span> · <time data-er-time>${elapsed()}</time>${job==='Vergleich'?`<progress max="19" value="${step}" aria-label="Fortschritt"></progress>`:''}</div>`:`<div class="na-notice" role="status">${esc(/Vergleich|Teilresultate/.test(notice)?notice:"")}</div>`}
+        <div class="er-line"><div><h3>Schnellanalyse · M01–M08</h3>
+        <p>Logit und Tetraden-Logit für regelmäßige Kontakte, Häufigkeitsanalyse und spontane Gespräche. Der Komplettlauf startet anschließend die sechs Standard-ERGMs in R. Eigene Entwürfe gelten nur im R-Bereich unten.</p></div>
+        <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('full','Komplettlauf starten',true)+btn('analysis','Nur Schnellanalyse')+btn('inspect','Daten prüfen')}</div></div>
+        ${locked?`<div role="status" class="na-progress"><span>${esc(job+' · '+phase)}</span> · <time data-er-time>${elapsed()}</time>${job==='Vergleich'?`<progress max="19" value="${step}" aria-label="Fortschritt"></progress>`:''}</div>`:`<div class="na-notice" role="status">${esc(/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?notice:"")}</div>`}
         ${comparisonRun||attempts.length?`<div class="er-actions">${comparisonRun?btn('csv','Koeffizienten (.csv)',false,locked):''}${btn('save','Laufprotokoll (.json)',false,locked)}</div>`:''}
         ${comparisonRun?report(comparisonRun):''}</section>`;
     }
@@ -199,14 +215,15 @@
       if(!el?.isConnected)return;
       const m=model(active),a=runs[active],locked=!!job,history=list(),diff=drafts[active]!==m.formula;
       const plan=m.formula.includes('gwdegree')?lib.calibrationPlan(active):[];
-      const stats=dataset?[[dataset.n+' / '+dataset.total,'Personen'],[dataset.dyads,'Paare'],[dataset.edges,'B1-Kanten'],[fmt(dataset.meanJ),'Ø Jaccard A']]:[];
+      const stats=dataset?[[dataset.n+' / '+dataset.total,'Personen'],[dataset.observed+' / '+dataset.dyads,'Paare mit bekanntem Status'],[dataset.edges,'Regelmäßige Kontakte'],[dataset.missing,'B3 unbekannt']]:[];
       const status=job?[job,phase].filter(Boolean).join(' · '):notice;
-      el.innerHTML=`<div class="er-line"><div><div class="eyebrow">Jaccard A · B1</div><h2>Netzwerkanalyse</h2></div>
+      el.innerHTML=`<div class="er-line"><div><div class="eyebrow">Jaccard A · B3 ≥ 3</div><h2>Regelmäßiger fachlicher Austausch</h2></div>
         <span class="er-badge">${lib.version} · OR-Regel</span></div>
-        ${overview(locked)}
+        <p>Mindestens eine Nennung und im Mittel mehrmals monatlich oder häufiger. Eine fehlende Häufigkeit bleibt unbekannt.</p>
         ${mode==='standard'?'':'<p class="er-alert">Die aktuelle Filterauswahl hat keinen Einfluss auf die feste Modellpopulation.</p>'}
         ${dataset?`<div class="er-stats">${stats.map(([v,k])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')}</div>
-          <p>Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
+          <p>B1 insgesamt ${dataset.b1} · Dichte ${fmt(100*dataset.edges/dataset.observed,2)} % der beobachteten Paare · Ø Jaccard A ${fmt(dataset.meanJ)}. Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
+        ${overview(locked)}
         <h3>ERGM in R · Referenzmodelle und Diagnostik</h3>
         <p>Für die geplanten Strukturmodelle separat starten. WebR lädt beim ersten Mal Statistikpakete. Zeitlimit inklusive Laden je Lauf 2 Minuten, pro Serie 6 Minuten. Die Vergleichsrechnung bleibt erhalten.</p>
         <div class="er-space"><div role="group" aria-label="Modellbibliothek" class="er-library">
@@ -230,7 +247,7 @@
             ${btn('calibrate','Stufenprüfung für '+active+' starten',true,locked)}
           </div></details>`:''}
           <details class="er-info"><summary>Terme und vollständiges R-Skript</summary>
-          <p>Bearbeitbar sind die Modellterme nach net ~ edges. Zulässig sind edgecov(J), edgecov(F), edgecov(G), edgecov(P), edgecov(B), edgecov(JF), gwdegree und gwesp mit festem Decay. Der R-Code wird daraus erzeugt.</p>
+          <p>Bearbeitbar sind die Modellterme nach net ~ edges. Zulässig sind edgecov(J), edgecov(F), edgecov(G), edgecov(P), edgecov(L), edgecov(B), edgecov(JF), gwdegree und gwesp mit festem Decay. Der R-Code wird daraus erzeugt.</p>
           <pre data-er-script>${esc(scriptPreview())}</pre></details>`:
         view==='result'?(a?results(a,odds):'<p>Für dieses Modell liegt noch kein erfolgreicher Lauf vor.</p>'):
         view==='calibration'&&plan.length?calibrationView(plan,calibrations[active]):
@@ -238,7 +255,7 @@
         </div></div>
         <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('run',active+' in R berechnen')+btn('all','Alle sechs in R berechnen')}
         ${dataset?btn('script',a?'R-Skript mit Daten':'R-Entwurf mit Daten',false,locked):''}</div>
-        <div class="er-status">${locked?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(job?status:/Vergleich|Teilresultate/.test(notice)?"":notice)}</span> ${locked?'<span data-er-time>'+elapsed()+'</span>':''}</div>
+        <div class="er-status">${locked?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(job?status:/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?"":notice)}</span> ${locked?'<span data-er-time>'+elapsed()+'</span>':''}</div>
         <p>Entwürfe und Ergebnisse bleiben bis zur Aktualisierung oder Abmeldung in dieser Sitzung. Gespeicherte Dateien gehören in die geschützte Forschungsablage.</p>
         ${method}`;
       if(focus)el.querySelector(focus)?.focus({preventScroll:true});
@@ -249,8 +266,8 @@
       const ctx=source;
       const records=await read();
       if(ticket!==epoch||ctx!==source)throw Error('Sitzung abgelaufen.');
-      const d=J.create(records,ctx.persons),s=J.prepare(d,ctx.pairs);
-      const h=await fingerprint([d.eligible,s.data]);
+      const d=J.create(records,ctx.persons),s=root.NXTB3.prepare(J,d,ctx);
+      const h=await fingerprint([lib.version,d.eligible,s.data]);
       if(ticket!==epoch)throw Error('Sitzung abgelaufen.');
       if(hash&&h!==hash){
         for(const group of [runs,errors,errorDetails,calibrations])for(const k of Object.keys(group))delete group[k];
@@ -272,30 +289,31 @@
     async function execute(action){
       if(job)return;
       const ticket=++epoch,selected=active;
-      const queue=action==='all'?lib.models.map(m=>m.id):[active];
+      const queue=action==='all'||action==='full'?lib.models.map(m=>m.id):[active];
       started=Date.now();job='Prüfung';notice='';phase='Daten und Zugriff werden geprüft';render();
       clock=setInterval(()=>{el?.querySelectorAll('[data-er-time]').forEach(t=>t.textContent=elapsed());},1000);
       try{
         const formulas={};
         if(['run','all'].includes(action))for(const id of queue)formulas[id]=lib.compile(drafts[id]);
         await check(ticket);if(ticket!==epoch)return;
-        if(action==='analysis'){
+        if(action==='analysis'||action==='full'){
           step=0;job='Vergleich';phase='Vergleichsrechnung wird vorbereitet';render();
-          begin('Vergleich','Logit / Tetraden-Logit / MRQAP',20261221,'analysis');
+          begin('Vergleich','B3 Logit / Tetraden-Logit / Rang-MRQAP / B4',20261221,'analysis');
           const result=await compareLocal(dataset.data);
           if(ticket!==epoch)return;
           await authorize();if(ticket!==epoch)return;
-          comparisonRun={...result,hash,n:dataset.n,dyads:dataset.dyads,time:new Date().toISOString()};
-          const incomplete=result.rows.some(r=>r.base.error||r.test?.error||r.adjusted?.error);
+          comparisonRun={...result,hash,imputed:dataset.imputed,unresolved:dataset.unresolved,n:dataset.n,dyads:dataset.dyads,time:new Date().toISOString()};
+          const incomplete=[...result.ordinal,...Object.values(result.sensitivity)].some(x=>x.error)||result.rows.some(r=>r.base.error||r.test?.error||r.adjusted?.error);
           finish(incomplete?'partial':'computed');
           notice=(incomplete?'Teilresultate · Hinweise prüfen':'Vergleich abgeschlossen')+' · '+elapsed();
-          return;
+          if(action==='analysis')return;
+          for(const id of queue)formulas[id]=model(id).formula;
         }
         if(action==='csv'&&comparisonRun){download('NXT_Vergleich_'+hash.slice(0,12)+'.csv',csv(comparisonRun));notice='CSV vorbereitet.';return;}
-        if(action==='inspect'){notice='Daten geprüft. Alle Modellpaare sind vollständig.';return;}
+        if(action==='inspect'){notice='Daten geprüft. '+dataset.observed+' beobachtete Paare, '+dataset.missing+' unbekannt.';return;}
         if(action==='save'||action==='script'){
           const a=runs[selected];
-          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,runs:list().map(a=>({...a,script:lib.script(a.formula,a.seed)})),calibrations,errors,errorDetails,attempts,comparisonRun},null,2));
+          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,b1:dataset.b1,observed:dataset.observed,missing:dataset.missing,rule:'B1 OR & B3 mean >= 3; missing = NA',runs:list().map(a=>({...a,script:lib.script(a.formula,a.seed)})),calibrations,errors,errorDetails,attempts,comparisonRun},null,2));
           else download('NXT_'+selected+'_'+hash.slice(0,12)+'.R','# Interne Forschungsdaten · '+hash+'\n'+lib.inputs(dataset.data)+'\n'+lib.script(a?.formula||drafts[selected],a?.seed||lib.seed)+'\n');
           notice='Download vorbereitet.';return;
         }
@@ -328,6 +346,7 @@
           return;
         }
         let success=0;
+        if(queue.length>1)for(const id of queue){delete runs[id];delete errors[id];delete errorDetails[id];}
         for(const id of queue){
           if(ticket!==epoch)return;
           job=id;phase='Berechnung wird vorbereitet';delete errors[id];delete errorDetails[id];delete runs[id];render();
@@ -347,7 +366,7 @@
             }
           }
         }
-        notice=success+' von '+queue.length+' Modellen berechnet · '+elapsed()+'. '+(success<queue.length?'Fehlgeschlagene Läufe sind markiert.':'Ergebnisse vorläufig.');
+        notice=(action==='full'?'Schnellanalyse beendet. R · ':'')+success+' von '+queue.length+' Modellen berechnet · '+elapsed()+'. '+(success<queue.length?'Fehlgeschlagene Läufe sind markiert.':'Ergebnisse vorläufig.');
         if(success){view=queue.length>1?'compare':'result';if(!runs[active])active=queue.find(id=>runs[id]);}
       }catch(e){if(ticket===epoch){finish(/Zeitlimit/.test(e.message)?'timeout':'error',failure(e));notice=failure(e);}}
       finally{if(ticket===epoch){job='';phase='';clearInterval(clock);render(action==='analysis'?'[data-er="analysis"]':action==='inspect'?'[data-er="inspect"]':'[data-er="'+action+'"]');}}
