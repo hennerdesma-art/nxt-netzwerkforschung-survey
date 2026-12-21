@@ -413,7 +413,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
           if(code.includes('edgecov(JF)'))throw Error('Unconstrained MCMC sampling did not mix at all. Testdiagnose');
           return {terms:[{term:'edgecov.J',beta:0.3,se:0.1,low:0.104,high:0.496,p:0.003,odds:1.35}],
             gof:[{measure:'Kanten',observed:10,mean:11,low:5,high:17}],packages:{ergm:'synthetic'},
-            warnings:[],seed:20261219,version:'synthetic',AIC:30,BIC:31,logLik:-14};
+            warnings:[],seed:Number(code.match(/set.seed\((\d+)\)/)[1]),version:'synthetic',AIC:30,BIC:31,logLik:-14};
         }}}};
       });
       await lab.locator('[data-er="run"]').click();
@@ -430,6 +430,19 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.match(await lab.locator('.er-plot').innerText(),/Odds Ratio/);
       await lab.locator('[data-er="compare"]').click();
       assert.match(await lab.locator('.er-detail table').innerText(),/30,00/);
+      await lab.locator('[data-id="M05"]').click();
+      await lab.getByText('Schätzprobleme eingrenzen',{exact:true}).click();
+      await lab.locator('[data-er="calibrate"]').click();
+      await lab.getByText('11 von 11 Stufen berechnet',{exact:false}).waitFor({timeout:15000});
+      assert.equal(await lab.locator('[aria-label="Stufenprüfung"] tbody tr').count(),11);
+      const [calLog]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="save"]').click()]);
+      const stage=JSON.parse(fs.readFileSync(await calLog.path(),'utf8'));
+      assert.equal(Object.keys(stage.calibrations.M05).length,11);
+      assert.equal(stage.calibrations.M05.original.formula,stage.calibrations.M05['original-repeat'].formula);
+      assert.notEqual(stage.calibrations.M05.original.seed,stage.calibrations.M05['original-repeat'].seed);
+      assert.ok(!stage.runs.some(r=>r.id==='M05'),'Calibration must not overwrite hypothesis runs');
+      await lab.locator('[data-er="editor"]').click();
+      assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
       await p.setViewportSize({width:390,height:844});
       assert.ok(await lab.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Mobile ERGM width');
       await p.setViewportSize({width:1440,height:950});
