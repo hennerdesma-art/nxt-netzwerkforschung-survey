@@ -1,7 +1,7 @@
 /* NXT · versioned model library. Only numeric matrices enter the isolated R worker. */
 (function(root){
   'use strict';
-  const version='NXT-JA-1.2.0',seed=20261219;
+  const version='NXT-JA-1.3.0',seed=20261219;
   const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[
@@ -104,14 +104,20 @@ init <- rep(0,${parts.length})
 init[c(${positions.join(',')})] <- unname(basecoef)
 ` : ''}
 set.seed(${runSeed})
-fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",
+trace_messages <- character()
+record_message <- function(m) {
+  trace_messages <<- tail(c(trace_messages,substr(trimws(conditionMessage(m)),1,180)),80)
+  invokeRestart("muffleMessage")
+}
+fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",verbose=FALSE,
   control=control.ergm(seed=${runSeed}, parallel=0, MCMLE.maxit=60, init=init,
     MCMC.prop.weights="random", MCMLE.interval=1024, MCMLE.burnin=32768, MCMLE.samplesize=768,
     MCMLE.effectiveSize=128, MCMLE.steplength.margin=0.15,
     MPLE.nonident="error", MPLE.nonvar="error",
     MCMLE.steplength.solver="lpsolve", CD.steplength.solver="lpsolve")),
-  warning=record_warning),
+  warning=record_warning,message=record_message),
   error=function(e) stop(paste0("Schätzung: ",conditionMessage(e),
+    if(length(trace_messages)) paste0(" | Verlauf: ",paste(tail(trace_messages,5),collapse=" | ")) else "",
     if(length(warn)) paste0(" | R-Warnungen: ", paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE))
 beta <- coef(fit)
 se <- sqrt(diag(vcov(fit)))
@@ -135,11 +141,14 @@ bic <- safe(as.numeric(BIC(fit)))
 ll <- safe(as.numeric(logLik(fit)))
 ess <- NA_real_
 chain_checks <- data.frame()
+trace_blocks <- list()
 if (!is.null(fit$sample) && ${structural ? 'TRUE':'FALSE'}) {
   chain <- safe(as.matrix(fit$sample))
   chain_ess <- safe(coda::effectiveSize(fit$sample))
   if (is.matrix(chain) && nrow(chain)>2 && length(chain_ess)==ncol(chain)) {
     ess <- min(chain_ess)
+    blocks <- split(seq_len(nrow(chain)),ceiling(seq_len(nrow(chain))*min(20,nrow(chain))/nrow(chain)))
+    trace_blocks <- lapply(blocks,function(i) unname(colMeans(chain[i,,drop=FALSE])))
     chain_checks <- data.frame(term=if(is.null(colnames(chain))) seq_len(ncol(chain)) else colnames(chain),
       sd=apply(chain,2,sd),ess=unname(chain_ess),min=apply(chain,2,min),max=apply(chain,2,max),row.names=NULL)
   }
@@ -162,7 +171,7 @@ if(!is.data.frame(checks)) checks <- data.frame()
 versions <- vapply(c("ergm","network",if (export_json) "jsonlite","coda"),function(pkg)as.character(packageVersion(pkg)),character(1))
 result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   iterations=if(is.null(fit$iterations)) NA_integer_ else as.integer(fit$iterations)[1],
-  gof=checks,chain=chain_checks,design=list(rank=design_rank,columns=ncol(design),kappa=design_kappa),
+  gof=checks,chain=chain_checks,trace_blocks=unname(trace_blocks),messages=I(trace_messages),design=list(rank=design_rank,columns=ncol(design),kappa=design_kappa),
   initialization="${structural ? "dyadic-MLE" : "default"}",warnings=I(warn),R=R.version.string,packages=as.list(versions),
   seed=${runSeed},version="${version}")
 if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",digits=12)) else result`;

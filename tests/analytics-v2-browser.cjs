@@ -392,6 +392,13 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       await lab.locator('[data-er="inspect"]').click();
       await lab.getByText('Daten geprüft.',{exact:false}).waitFor({timeout:8000});
       assert.match(await lab.locator('.er-stats').innerText(),/8 \/ 8/);
+      await lab.locator('[data-er="analysis"]').click();
+      await lab.locator('.na-report').waitFor({timeout:15000});
+      assert.equal(await lab.locator('.na-effect').count(),6);
+      assert.equal(await lab.locator('[aria-label="MRQAP-Ergebnisse"] tbody tr').count(),5);
+      assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
+      const [compareFile]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="csv"]').click()]);
+      assert.match(fs.readFileSync(await compareFile.path(),'utf8'),/M06;JF;/);
       await lab.locator('[data-id="M06"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(JF\)/);
       assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
@@ -423,6 +430,10 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       const [failureLog]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="save"]').click()]);
       const failed=JSON.parse(fs.readFileSync(await failureLog.path(),'utf8'));
       assert.match(failed.errorDetails.M06,/Testdiagnose/);
+      assert.match(failed.attempts.at(-1).formula,/edgecov\(JF\)/);
+      assert.equal(failed.attempts.at(-1).status,'error');
+      assert.equal(failed.comparisonRun.rows.length,6);
+      assert.equal(failed.comparisonRun.hash,failed.input);
       await lab.locator('[data-id="M02"]').click();
       await lab.locator('[data-er="run"]').click();
       await lab.locator('[data-er-scale]').waitFor({timeout:5000});

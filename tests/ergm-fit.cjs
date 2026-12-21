@@ -43,3 +43,5 @@ for(const m of candidates){
 console.log('local({ G <- F; err <- tryCatch({');
 console.log(lib.script(lib.models[4].formula));
 console.log('NULL }, error=function(e)e); stopifnot(inherits(err,"error"),grepl("Rangdefizienter", conditionMessage(err))); cat("NXT rank-deficient design rejected.\\n") })');
+
+require('./nxt-analysis.cjs');
