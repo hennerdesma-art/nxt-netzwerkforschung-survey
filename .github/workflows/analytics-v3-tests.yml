@@ -69,3 +69,29 @@ jobs:
         run: |
           node tests/analytics-v2-browser.cjs
           NXT_ANALYTICS_VERSION=3 node tests/analytics-v2-browser.cjs
+
+  ergm-v3-method:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.2'
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::ergm
+            any::network
+            any::coda
+            any::jsonlite
+          needs: check
+      - name: Native R test of the V3 model generator (synthetic 36 nodes)
+        run: |
+          node tests/ergm-smoke.cjs
+          node tests/ergm-fit.cjs > "$RUNNER_TEMP/nxt-synthetic.R"
+          Rscript "$RUNNER_TEMP/nxt-synthetic.R"
