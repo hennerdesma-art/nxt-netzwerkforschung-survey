@@ -115,9 +115,15 @@ fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",
     if(length(warn)) paste0(" | R-Warnungen: ", paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE))
 beta <- coef(fit)
 se <- sqrt(diag(vcov(fit)))
-if (isTRUE(fit$failure) || any(grepl("did not converge|not converged|not mix|failed to converge|degeneracy|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)) || any(!is.finite(c(beta,se))) || any(se<=0) ||
-    length(beta)!=length(se) || length(beta)!=${code.split('+').length})
-  stop(paste0("Keine stabile, vollständige Schätzung verfügbar.", if(length(warn)) paste0(" | R-Warnungen: ",paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE)
+problems <- character()
+if (isTRUE(fit$failure)) problems <- c(problems,"R meldet Fehlschlag")
+if (any(grepl("did not converge|not converged|not mix|failed to converge|degeneracy|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)))
+  problems <- c(problems,"Konvergenz-/Identifizierbarkeitswarnung")
+if (length(beta)!=length(se) || length(beta)!=${code.split('+').length}) problems <- c(problems,"Termzahl stimmt nicht")
+if (any(!is.finite(beta))) problems <- c(problems,"Koeffizienten nicht endlich")
+if (any(!is.finite(se)) || any(se<=0,na.rm=TRUE)) problems <- c(problems,"Standardfehler nicht endlich oder nicht positiv")
+if (length(problems))
+  stop(paste0("Keine stabile, vollständige Schätzung verfügbar: ",paste(problems,collapse="; "), if(length(warn)) paste0(" | R-Warnungen: ",paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE)
 z <- beta/se
 terms_out <- data.frame(term=names(beta), beta=unname(beta), se=unname(se),
   low=unname(beta-qnorm(.975)*se), high=unname(beta+qnorm(.975)*se),
