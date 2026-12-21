@@ -4,15 +4,16 @@
 const fs=require('node:fs'),lib=require('../js/ergm-models.js');
 function parse(source,expected=36){
   const data={};
-  for(const key of ['Y','F','G','P','B','J']){
-    const re=new RegExp('^'+key+' <- matrix\\(c\\(([0-9eE+.,\\s-]+)\\), nrow=(\\d+), byrow=TRUE\\)\\s*$','m');
+  for(const key of ['Y','F','G','P','B','J','L']){
+    if(key==='L'&&!/^L <- /m.test(source))continue;
+    const re=new RegExp('^'+key+' <- matrix\\(c\\(([0-9NAeE+.,\\s-]+)\\), nrow=(\\d+), byrow=TRUE\\)\\s*$','m');
     const m=source.match(re);
     if(!m||Number(m[2])!==expected)throw Error(key+': expected '+expected+' x '+expected+' export matrix');
     const tokens=m[1].split(',');
     if(tokens.some(x=>!x.trim()))throw Error(key+': empty matrix token');
-    const values=tokens.map(x=>Number(x.trim()));
-    if(values.length!==expected*expected||values.some(v=>!Number.isFinite(v)))throw Error(key+': matrix length or nonfinite value');
-    if(values.some(v=>key==='J'?(v<0||v>1):key==='P'?(!Number.isInteger(v)||v<0||v>5):![0,1].includes(v)))throw Error(key+': invalid range');
+    const values=tokens.map(x=>key==='Y'&&x.trim()==='NA'?null:Number(x.trim()));
+    if(values.length!==expected*expected||values.some(v=>v!==null&&!Number.isFinite(v)))throw Error(key+': matrix length or nonfinite value');
+    if(values.some(v=>v===null?false:key==='J'?(v<0||v>1):key==='P'?(!Number.isInteger(v)||v<0||v>5):![0,1].includes(v)))throw Error(key+': invalid range');
     data[key]=Array.from({length:expected},(_,i)=>values.slice(i*expected,(i+1)*expected));
   }
   lib.inputs(data);
@@ -31,9 +32,10 @@ function makeBatch(data,selected='M05',sourceHash=null){
     'args <- commandArgs(trailingOnly=TRUE)',
     'if (length(args)!=1 || file.exists(args[1])) stop("Supply a new output JSON path")',
     lib.inputs(data),
-    'out <- list(version="'+lib.version+'",n='+n+',dyads='+n*(n-1)/2+',edges=sum(Y)/2,source_hash='+(sourceHash?'"'+sourceHash+'"':'NULL')+',runs=list())'
+    'out <- list(version="'+lib.version+'",n='+n+',dyads='+n*(n-1)/2+',edges=sum(Y,na.rm=TRUE)/2,missing=sum(is.na(Y))/2,source_hash='+(sourceHash?'"'+sourceHash+'"':'NULL')+',runs=list())'
   ];
   for(const p of runs){
+    if(!data.L)p.formula=p.formula.replace(' +\n  edgecov(L)','');
     code.push('message("Running '+p.key+'")','out$runs[["'+p.key+'"]] <- tryCatch(local({',
       lib.script(p.formula,p.seed),
       'list(status="computed",formula='+JSON.stringify(p.formula)+',seed='+p.seed+',result=result)',

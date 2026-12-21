@@ -21,7 +21,7 @@ assert.throws(()=>j.prepare(input,pairs.slice(1)));
 assert.throws(()=>j.prepare(input,[...pairs,pair(0,1)]));
 assert.throws(()=>j.prepare(input,[...pairs.slice(1),{...pair(1,2),common_presence_days:null}]));
 assert.ok(!m.inputs(prepared.data).includes('P001'));
-assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,7,7,8,9]);
+assert.deepEqual(m.models.map(x=>m.compile(x.formula).split('+').length),[1,2,8,8,9,10]);
 for(const model of m.models)assert.ok(m.script(model.formula).includes('spec <- '+model.formula));
 for(const model of m.models.slice(2)){
   assert.match(model.formula,/gwdegree\(3, fixed = TRUE\)/);
