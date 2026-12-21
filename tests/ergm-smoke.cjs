@@ -29,13 +29,27 @@ for(const model of m.models.slice(2)){
   const c=m.variantFormula(model.id,'calibrated');
   assert.match(c,/gwdegree\(1\.5, fixed = TRUE\)/);
   assert.match(c,/gwesp\(0\.75, fixed = TRUE\)/);
-  for(const key of ['original','calibrated','degree','shared','dyadic']){
+  for(const key of ['original','calibrated','degree','shared','dyadic','degree-low','shared-low','combined-low']){
     const v=m.variantFormula(model.id,key);
     assert.equal(m.compile(v),v);
-    assert.equal(v.includes('gwdegree'),['original','calibrated','degree'].includes(key));
-    assert.equal(v.includes('gwesp'),['original','calibrated','shared'].includes(key));
+    assert.equal(v.includes('gwdegree'),['original','calibrated','degree','degree-low','combined-low'].includes(key));
+    assert.equal(v.includes('gwesp'),['original','calibrated','shared','shared-low','combined-low'].includes(key));
   }
   assert.match(m.script(c),/MCMLE.effectiveSize=128/);
+  assert.match(m.script(c),/dyad-independent submodel/);
+  assert.match(m.script(c),/MCMLE.steplength.margin=0.15/);
+  const plan=m.calibrationPlan(model.id);
+  assert.equal(plan.length,11);
+  assert.equal(plan[0].key,'dyadic');
+  assert.equal(plan.find(x=>x.key==='original').formula,model.formula);
+  assert.equal(plan.filter(x=>x.seed===m.seed+2).length,3);
+  for(const entry of plan)assert.ok(m.script(entry.formula,entry.seed).includes('set.seed('+entry.seed+')'));
+  assert.throws(()=>m.script(c,1));
 }
 for(const invalid of ['net ~ edges + print(Y)','net ~ edges + edgecov(JF)','net ~ edges + edgecov(J) + edgecov(J)','net ~ edges; quit()','net ~ edges + gwesp(0,fixed=TRUE)'])assert.throws(()=>m.compile(invalid));
+const batch=require('../analysis/ergm-calibrate.cjs');
+const fake=Object.fromEntries(['Y','F','G','P','B','J'].map(k=>[k,Array.from({length:36},(_,i)=>Array.from({length:36},(_,j)=>i===j?0:1))]));
+assert.deepEqual(batch.parse(m.inputs(fake)),fake);
+assert.throws(()=>batch.parse(m.inputs(prepared.data)));
+assert.match(batch.makeBatch(fake),/M05-original-repeat/);
 console.log('AP03–07 | Jaccard, OR coding, controls, missingness, six R formulas and safe editor verified.');

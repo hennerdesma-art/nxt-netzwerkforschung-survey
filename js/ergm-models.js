@@ -1,7 +1,7 @@
 /* NXT · versioned model library. Only numeric matrices enter the isolated R worker. */
 (function(root){
   'use strict';
-  const version='NXT-JA-1.1.0',seed=20261219;
+  const version='NXT-JA-1.2.0',seed=20261219;
   const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[
@@ -28,17 +28,32 @@
     if(keys.has('JF')&&!(keys.has('J')&&keys.has('F')))throw Error('Die Interaktion JF benötigt J und F als Haupteffekte.');
     return ['net ~ edges',...terms].join(' +\n  ');
   }
-  // Explicit calibration and isolation tests. No automatic changes to the six hypotheses/models.
+  // Fixed comparison grid. Decays are predeclared, never selected by significance.
   function variantFormula(id,variant){
     const original=models.find(m=>m.id===id)?.formula;
     if(!original)throw Error('Unbekanntes Modell.');
     if(variant==='original')return original;
-    const calibrated=original.replace('gwdegree(3, fixed = TRUE)','gwdegree(1.5, fixed = TRUE)').replace('gwesp(1.5, fixed = TRUE)','gwesp(0.75, fixed = TRUE)');
-    if(variant==='calibrated')return calibrated;
-    if(variant==='degree')return calibrated.replace(' +\n  gwesp(0.75, fixed = TRUE)','');
-    if(variant==='shared')return calibrated.replace(' +\n  gwdegree(1.5, fixed = TRUE)','');
-    if(variant==='dyadic')return calibrated.replace(' +\n  gwesp(0.75, fixed = TRUE)','').replace(' +\n  gwdegree(1.5, fixed = TRUE)','');
+    if(!original.includes('gwdegree'))throw Error('Dieses Modell hat keine Strukturterme.');
+    const low=['degree-low','shared-low','combined-low'].includes(variant);
+    const calibrated=original.replace('gwdegree(3, fixed = TRUE)',low?'gwdegree(0.5, fixed = TRUE)':'gwdegree(1.5, fixed = TRUE)')
+      .replace('gwesp(1.5, fixed = TRUE)',low?'gwesp(0.25, fixed = TRUE)':'gwesp(0.75, fixed = TRUE)');
+    if(['calibrated','combined-low'].includes(variant))return calibrated;
+    if(['degree','degree-low'].includes(variant))return calibrated.replace(/ \+\n  gwesp\([^\n]+\)/,'');
+    if(['shared','shared-low'].includes(variant))return calibrated.replace(/ \+\n  gwdegree\([^\n]+\)/,'');
+    if(variant==='dyadic')return original.replace(/ \+\n  gw(?:degree|esp)\([^\n]+\)/g,'');
     throw Error('Unbekannte Testvariante.');
+  }
+  function calibrationPlan(id){
+    const variants=[
+      ['dyadic','Nur Kontrollvariablen'],
+      ['degree-low','GWDegree 0,5'],['degree','GWDegree 1,5'],
+      ['shared-low','GWESP 0,25'],['shared','GWESP 0,75'],
+      ['combined-low','Beide · 0,5 / 0,25'],['calibrated','Beide · 1,5 / 0,75'],
+      ['original','Referenz · 3 / 1,5']
+    ];
+    const plan=variants.map(([key,label])=>({key,label,formula:variantFormula(id,key),seed}));
+    for(const entry of plan.slice(5))plan.push({...entry,key:entry.key+'-repeat',label:entry.label+' · Zweitlauf',seed:seed+2});
+    return plan;
   }
   function inputs(data){
     return ['Y','F','G','P','B','J'].map(k=>{
@@ -47,14 +62,17 @@
       return k+' <- matrix(c('+m.map(row=>row.join(',')).join(',\n')+'), nrow='+n+', byrow=TRUE)';
     }).join('\n');
   }
-  function script(formula){
+  function script(formula,runSeed=seed){
     const code=compile(formula);
+    if(!Number.isInteger(runSeed)||![seed,seed+2].includes(runSeed))throw Error('Ungültiger Seed.');
+    const parts=code.split(' +\n  '),dyadic=parts.filter(t=>!/^gw(?:degree|esp)\(/.test(t)),positions=parts.map((t,i)=>dyadic.includes(t)?i+1:null).filter(Boolean);
+    const structural=dyadic.length!==parts.length, covars=dyadic.slice(1).map(t=>t.match(/^edgecov\((\w+)\)$/)[1]);
     return `# ${version} · A mit Büro · B1 OR
 # Y, F, G, P, B und J sind symmetrisch und haben dieselbe Personenfolge.
 suppressPackageStartupMessages(library(ergm))
 suppressPackageStartupMessages(library(network))
 export_json <- requireNamespace("jsonlite", quietly=TRUE)
-set.seed(${seed})
+set.seed(${runSeed})
 JF <- J * F
 net <- network(Y, directed=FALSE, loops=FALSE, matrix.type="adjacency")
 spec <- ${code}
@@ -63,21 +81,49 @@ record_warning <- function(w) {
   warn <<- unique(c(warn, conditionMessage(w)))
   invokeRestart("muffleWarning")
 }
-# Explicitly selected calibration variants start from MPLE. The original structural\n# formula retains its neutral initialization. The final estimate is MLE throughout.
+# Assess the fixed dyadic design before attempting MCMLE.
+u <- upper.tri(Y)
+design <- cbind(edges=rep(1,sum(u))${covars.map(k=>', '+k+'='+k+'[u]').join('')})
+design_rank <- qr(design)$rank
+if (design_rank < ncol(design)) stop("Kontrollvariablen: Rangdefizienter dyadischer Modellaufbau.",call.=FALSE)
+design_kappa <- kappa(design,exact=TRUE)
+init <- NULL
+${structural ? `# Warm start using the exact MLE of the dyad-independent submodel.
+# Structural coefficients start at zero; no reduced fit is substituted for the full model.
+reduced <- ${dyadic.join(' +\n  ')}
+basefit <- tryCatch(withCallingHandlers(ergm(reduced,estimate="MLE",
+  control=control.ergm(seed=${runSeed},parallel=0,
+    MPLE.nonident="error",MPLE.nonvar="error",MCMLE.steplength.solver="lpsolve",
+    CD.steplength.solver="lpsolve")),warning=record_warning),
+  error=function(e) stop(paste0("Startmodell: ",conditionMessage(e)),call.=FALSE))
+basecoef <- coef(basefit)
+if (length(basecoef)!=${dyadic.length} || any(!is.finite(basecoef)) ||
+    isTRUE(basefit$failure) || any(grepl("did not converge|not converged|failed to converge|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)))
+  stop("Startmodell ohne stabile Koeffizienten.",call.=FALSE)
+init <- rep(0,${parts.length})
+init[c(${positions.join(',')})] <- unname(basecoef)
+` : ''}
+set.seed(${runSeed})
 fit <- tryCatch(withCallingHandlers(ergm(spec, estimate="MLE",
-  control=control.ergm(seed=${seed}, parallel=0, MCMLE.maxit=60,
-    ${code.includes('gwdegree(3,')&&code.includes('gwesp(1.5,')?'init=c(qlogis(mean(Y[upper.tri(Y)])), rep(0, '+(code.split('+').length-1)+')),':''}
+  control=control.ergm(seed=${runSeed}, parallel=0, MCMLE.maxit=60, init=init,
     MCMC.prop.weights="random", MCMLE.interval=1024, MCMLE.burnin=32768, MCMLE.samplesize=768,
-    MCMLE.effectiveSize=128, MPLE.nonident="error", MPLE.nonvar="error",
-    MCMLE.steplength.solver="lpsolve")),
+    MCMLE.effectiveSize=128, MCMLE.steplength.margin=0.15,
+    MPLE.nonident="error", MPLE.nonvar="error",
+    MCMLE.steplength.solver="lpsolve", CD.steplength.solver="lpsolve")),
   warning=record_warning),
   error=function(e) stop(paste0("Schätzung: ",conditionMessage(e),
     if(length(warn)) paste0(" | R-Warnungen: ", paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE))
 beta <- coef(fit)
 se <- sqrt(diag(vcov(fit)))
-if (isTRUE(fit$failure) || any(grepl("did not converge|not converged|not mix|failed to converge|degeneracy|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)) || any(!is.finite(c(beta,se))) || any(se<=0) ||
-    length(beta)!=length(se) || length(beta)!=${code.split('+').length})
-  stop(paste0("Keine stabile, vollständige Schätzung verfügbar.", if(length(warn)) paste0(" | R-Warnungen: ",paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE)
+problems <- character()
+if (isTRUE(fit$failure)) problems <- c(problems,"R meldet Fehlschlag")
+if (any(grepl("did not converge|not converged|not mix|failed to converge|degeneracy|nonidentifiable|nonidentifiability",warn,ignore.case=TRUE)))
+  problems <- c(problems,"Konvergenz-/Identifizierbarkeitswarnung")
+if (length(beta)!=length(se) || length(beta)!=${code.split('+').length}) problems <- c(problems,"Termzahl stimmt nicht")
+if (any(!is.finite(beta))) problems <- c(problems,"Koeffizienten nicht endlich")
+if (any(!is.finite(se)) || any(se<=0,na.rm=TRUE)) problems <- c(problems,"Standardfehler nicht endlich oder nicht positiv")
+if (length(problems))
+  stop(paste0("Keine stabile, vollständige Schätzung verfügbar: ",paste(problems,collapse="; "), if(length(warn)) paste0(" | R-Warnungen: ",paste(tail(warn,3),collapse=" | ")) else ""),call.=FALSE)
 z <- beta/se
 terms_out <- data.frame(term=names(beta), beta=unname(beta), se=unname(se),
   low=unname(beta-qnorm(.975)*se), high=unname(beta+qnorm(.975)*se),
@@ -87,13 +133,23 @@ safe <- function(expr) tryCatch(withCallingHandlers(expr,warning=record_warning)
 aic <- safe(as.numeric(AIC(fit)))
 bic <- safe(as.numeric(BIC(fit)))
 ll <- safe(as.numeric(logLik(fit)))
-ess <- if (is.null(fit$sample)) NA_real_ else safe(min(coda::effectiveSize(fit$sample)))
+ess <- NA_real_
+chain_checks <- data.frame()
+if (!is.null(fit$sample) && ${structural ? 'TRUE':'FALSE'}) {
+  chain <- safe(as.matrix(fit$sample))
+  chain_ess <- safe(coda::effectiveSize(fit$sample))
+  if (is.matrix(chain) && nrow(chain)>2 && length(chain_ess)==ncol(chain)) {
+    ess <- min(chain_ess)
+    chain_checks <- data.frame(term=if(is.null(colnames(chain))) seq_len(ncol(chain)) else colnames(chain),
+      sd=apply(chain,2,sd),ess=unname(chain_ess),min=apply(chain,2,min),max=apply(chain,2,max),row.names=NULL)
+  }
+}
 # Out-of-model checks. Compare with networks simulated from the fitted ERGM.
 metrics <- function(x) {
   a <- as.matrix(x, matrix.type="adjacency")
   c(sum(a)/2,sd(rowSums(a)),sum((a %*% a)*a)/6)
 }
-set.seed(${seed+1})
+set.seed(${runSeed+1})
 checks <- safe({
   sims <- simulate(fit, nsim=100, output="network",
     control=control.simulate.ergm(MCMC.burnin=16384,MCMC.interval=1024))
@@ -106,10 +162,11 @@ if(!is.data.frame(checks)) checks <- data.frame()
 versions <- vapply(c("ergm","network",if (export_json) "jsonlite","coda"),function(pkg)as.character(packageVersion(pkg)),character(1))
 result <- list(terms=terms_out, AIC=aic, BIC=bic, logLik=ll, ess=ess,
   iterations=if(is.null(fit$iterations)) NA_integer_ else as.integer(fit$iterations)[1],
-  gof=checks,warnings=I(warn),R=R.version.string,packages=as.list(versions),
-  seed=${seed},version="${version}")
+  gof=checks,chain=chain_checks,design=list(rank=design_rank,columns=ncol(design),kappa=design_kappa),
+  initialization="${structural ? "dyadic-MLE" : "default"}",warnings=I(warn),R=R.version.string,packages=as.list(versions),
+  seed=${runSeed},version="${version}")
 if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",digits=12)) else result`;
   }
-  const api=Object.freeze({models,version,seed,compile,inputs,script,variantFormula});
+  const api=Object.freeze({models,version,seed,compile,inputs,script,variantFormula,calibrationPlan});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTERGM=api;
 })(globalThis);
