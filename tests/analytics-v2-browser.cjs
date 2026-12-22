@@ -389,6 +389,18 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.equal(await lab.locator('.er-library button').count(),6);
       assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(J\)/);
       assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
+      assert.ok(await lab.locator('[data-er="xlsx"]').isDisabled());
+      const workbookDownload=async (action,name,upload)=>{
+        const [file]=await Promise.all([p.waitForEvent('download',{timeout:10000}),upload?
+          lab.locator('[data-er-archive]').setInputFiles(upload):lab.locator('[data-er="'+action+'"]').click()]);
+        assert.match(file.suggestedFilename(),new RegExp('^NXT_'+name+'_[0-9a-f]{12}\\.xlsx$'));
+        const bytes=fs.readFileSync(await file.path());
+        assert.equal(bytes.readUInt32LE(0),0x04034b50);
+        assert.ok(!bytes.includes('synthetic-')&&!bytes.includes('matrix(c('));
+        assert.ok(bytes.includes('xl/charts/chart1.xml')&&bytes.includes('xl/styles.xml'));
+        if(process.env.CI)console.log(require('node:child_process').execFileSync('python3',[path.join(__dirname,'check-ergm-xlsx.py')],{input:bytes}).toString());
+        return bytes;
+      };
       await lab.locator('[data-er="inspect"]').click();
       await lab.getByText('Daten geprüft.',{exact:false}).waitFor({timeout:8000});
       assert.match(await lab.locator('.er-stats').innerText(),/8 \/ 8/);
@@ -405,6 +417,13 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.equal(await p.locator('iframe[title="R Statistik"]').count(),0);
       const [compareFile]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="csv"]').click()]);
       assert.match(fs.readFileSync(await compareFile.path(),'utf8'),/M06;JF;/);
+      await lab.locator('[data-er-scope]').selectOption('M07');
+      const freqBook=await workbookDownload('xlsx','M07');
+      assert.ok(freqBook.includes('B3 Häufigkeit')&&!freqBook.includes('M08 Austauschform'));
+      await lab.locator('[data-er-scope]').selectOption('M08');
+      const b4Book=await workbookDownload('xlsx','M08');
+      assert.ok(b4Book.includes('M08 Austauschform')&&!b4Book.includes('M07 Rangdiagnostik'));
+      await lab.locator('[data-er-scope]').selectOption('all');
       await lab.locator('[data-id="M06"]').click();
       assert.match(await lab.locator('#er-code').inputValue(),/edgecov\(JF\)/);
       assert.match(await lab.locator('#er-code').inputValue(),/gwdegree\(3,/);
@@ -466,6 +485,15 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       const full=JSON.parse(fs.readFileSync(await fullFile.path(),'utf8'));
       assert.equal(full.missing,1);assert.equal(full.observed,27);assert.equal(full.runs.length,5);
       assert.equal(full.comparisonRun.known,27);
+      const fullBook=await workbookDownload('xlsx','Gesamtbericht');
+      for(const token of ['Koeffizienten','Modellgüte','Schnellanalyse','M07 Rangdiagnostik','M08 Austauschform','Stufenprüfung','Testdiagnose','Robustheit','<v>0.003</v>'])assert.ok(fullBook.includes(token),token);
+      const justFive=await workbookDownload('single','M05');
+      assert.ok(justFive.includes('Koeffizienten')&&!justFive.includes('M08 Austauschform')&&!justFive.includes('Testdiagnose'));
+      const upload=obj=>({name:'run.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
+      await lab.locator('[data-er-archive]').setInputFiles(upload({...full,version:'old'}));
+      await lab.locator('[data-er-feedback]').filter({hasText:'vollständiges JSON'}).waitFor({timeout:8000});
+      const converted=await workbookDownload('archive','Gesamtbericht',upload(full));
+      assert.ok(converted.includes('Gespeichertes Protokoll')&&converted.includes('Koeffizienten'));
       await p.setViewportSize({width:390,height:844});
       assert.ok(await lab.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Mobile ERGM width');
       await p.setViewportSize({width:1440,height:950});

@@ -111,6 +111,8 @@
     parts["xl/_rels/workbook.xml.rels"]=relations(links);
     return pack(parts);
   }
+  // Shared package primitives for chart-enabled research reports.
+  Object.defineProperty(xlsx,"ooxml",{value:Object.freeze({xml,col,pack,main,rel,relations,link})});
   if(typeof module==="object"&&module.exports)module.exports=xlsx;
   else root.NXTSocialWorkbook=xlsx;
 })(globalThis);
