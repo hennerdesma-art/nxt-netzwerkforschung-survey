@@ -487,11 +487,15 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.equal(full.comparisonRun.known,27);
       const fullBook=await workbookDownload('xlsx','Gesamtbericht');
       for(const token of ['Koeffizienten','Modellgüte','Schnellanalyse','M07 Rangdiagnostik','M08 Austauschform','Stufenprüfung','Testdiagnose','Robustheit','<v>0.003</v>'])assert.ok(fullBook.includes(token),token);
+      assert.ok(fullBook.includes('<c:errBars>')&&fullBook.includes('Seedvergleich'));
       const justFive=await workbookDownload('single','M05');
       assert.ok(justFive.includes('Koeffizienten')&&!justFive.includes('M08 Austauschform')&&!justFive.includes('Testdiagnose'));
       const upload=obj=>({name:'run.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
       await lab.locator('[data-er-archive]').setInputFiles(upload({...full,version:'old'}));
       await lab.locator('[data-er-feedback]').filter({hasText:'vollständiges JSON'}).waitFor({timeout:8000});
+      const foreign=JSON.parse(JSON.stringify(full).replaceAll(full.input,'a'.repeat(64)));
+      await lab.locator('[data-er-archive]').setInputFiles(upload(foreign));
+      await lab.locator('[data-er-feedback]').filter({hasText:'anderen Datenstand'}).waitFor({timeout:8000});
       const converted=await workbookDownload('archive','Gesamtbericht',upload(full));
       assert.ok(converted.includes('Gespeichertes Protokoll')&&converted.includes('Koeffizienten'));
       await p.setViewportSize({width:390,height:844});

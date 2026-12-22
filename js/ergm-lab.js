@@ -336,7 +336,7 @@
           for(const id of queue)formulas[id]=model(id).formula;
         }
         if(excel){
-          let data=snapshot();
+          let data={...snapshot(),locations:{meanJ:dataset.meanJ,sites:dataset.sites,minKnown:dataset.minKnown}};
           if(file){
             if(file.size>8*1024*1024)throw Error('Das Protokoll ist größer als 8 MB.');
             try{data=book.validate(JSON.parse(await file.text()));}

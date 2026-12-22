@@ -48,7 +48,7 @@
     const context=d.n+' Personen   ·   '+d.observed+' von '+d.dyads+' Paaren beobachtet   ·   '+d.edges+' regelmäßige Kontakte   ·   '+d.missing+' unbekannt';
     const cover=tab('Übersicht','NXT    /    '+page+'     ·     Vorläufig',
       (archive?'Gespeichertes Protokoll':'Aktuelle Sitzung')+'   ·   '+d.version+'   ·   '+context+'\n'+
-      'β und p beziehen sich auf den angegebenen ERGM-Term. Die Schnellanalyse steht separat. Diagramme zeigen Punktschätzungen.',
+      'β und p beziehen sich auf den angegebenen ERGM-Term. Die Schnellanalyse steht separat. Die Linien an den β-Balken zeigen 95-%-Konfidenzintervalle.',
       'Modell|Fragestellung|Verfahren|Ergebnis|Zielterm|β|p (Wald)|Güte im Bereich',[12,28,18,18,24,14,15,17]);
     const questions=tab('Forschungsfragen','Einordnung der Ergebnisse',explain,
       'Modell|Zuordnung|Frage|Datengrundlage oder Einschränkung',[14,27,62,54]);
@@ -69,29 +69,36 @@
         (q?.base?.error||q?.adjusted?.error||(!r?'Keine ERGM-Schätzung verfügbar.':id==='M06'?'Der J-Haupteffekt gilt für F = 0. Der Interaktionsterm misst den Unterschied.':'B1-Nennung und B3-Mittel ab 3. Modellgüte und Konvergenz separat beurteilen.'))]);
     }
     const runs=main.map(r=>({...r,variant:r.custom?'Eigene Formel':'Hauptlauf'}));
-    const stages=[];
-    for(const m of chosen.slice(0,8)){
+    const stages=[],deltas=[];
+    for(const m of chosen){
       const entries=d.calibrations[m.id];
       if(!entries)continue;
       const plan=lib.calibrationPlan(m.id);
       for(const [key,e] of Object.entries(entries)){
         const variant=plan.find(x=>x.key===key)?.label||key;
         stages.push([m.id,variant,status(e.status),e.seed,e.formula,e.error,stamp(e.time)]);
+        const other=entries[key+'-repeat'];
+        if(e.result&&other?.result)for(const t of e.result.terms){
+          const second=other.result.terms.find(x=>x.term===t.term);
+          if(second)deltas.push([m.id,variant,t.term,e.seed,other.seed,t.beta,second.beta,Math.abs(t.beta-second.beta)]);
+        }
         if(e.status==='computed'&&e.result)runs.push({...e.result,id:m.id,variant,time:e.time,formula:e.formula,seed:e.seed});
       }
     }
     if(stages.length)tab('Stufen','Stufenprüfung','Die Varianten dienen ausschließlich der Kalibrierung und sind von den Hauptläufen getrennt ausgewiesen.',
       'Modell|Variante|Status|Seed|Formel|Fehler|Zeit (UTC)',[12,32,18,14,54,55,23]).rows=stages;
+    if(deltas.length)tab('Seedvergleich','Kalibrierung   /   Stabilität der Schätzung','Absoluter Unterschied der Koeffizienten bei gleicher Formel und verschiedenen Zufallsstarts.',
+      'Modell|Variante|Statistik|Seed 1|Seed 2|β Lauf 1|β Lauf 2|Abstand',[13,31,26,15,15,16,16,16]).rows=deltas;
     const gof=tab('Modellgüte','Beobachtung und Simulation','Zentraler 95-%-Simulationsbereich auf denselben beobachteten Paaren. Eine Übereinstimmung bei diesen Kennzahlen allein belegt keine vollständige Modellpassung.',
       'Modell|Verfahren|Kennzahl|Beobachtet|Mittelwert|2,5 %|97,5 %|Beurteilung|Simulationen|Seed',[12,31,26,16,16,14,14,18,17,15]);
     const addGof=(id,v,fit,n,seed)=>{for(const g of fit||[])gof.rows.push([id,v,g.measure,g.observed,g.mean,g.low,g.high,inside(g),n,seed]);};
     if(runs.length){
       const fit=tab('ERGM','ERGM   /   Modellvergleich','AIC und BIC lassen sich bei gleicher Zielgröße und Beobachtungsmaske vergleichen. ESS bezeichnet die kleinste effektive Stichprobengröße. Die Hauptläufe stehen vor den Kalibrierungen.',
         'Modell|Variante|AIC|BIC|Log-Likelihood|ESS min.|Iterationen|Designrang|Spalten|Konditionszahl|Seed|Startwerte|Warnungen|Zeit (UTC)|Formel|R-Version|Pakete',[12,29,14,14,18,14,14,14,12,17,15,20,14,23,48,38,38]);
-      const coeff=tab('Koeffizienten','ERGM   /   Effekte und Unsicherheit','Zweiseitige Wald-Tests und 95-%-Konfidenzintervalle. OR = exp(β) je Einheit der Statistik. Bei J gilt die zusätzliche Skalierung je +0,10. J × F ist ein Interaktionskontrast.',
-        'Modell|Variante|Bezeichnung|Term in R|β|Standardfehler|β unten|β oben|p (Wald)|Odds Ratio|OR unten|OR oben|OR je 0,10 J|Unten je 0,10|Oben je 0,10',[12,28,24,23,14,17,14,14,15,14,14,14,16,17,17]);
+      const coeff=tab('Koeffizienten','ERGM   /   Effekte und Unsicherheit','Zweiseitige Wald-Tests und 95-%-Konfidenzintervalle. OR = exp(β) je Einheit der Statistik. Für J und J × F gilt zusätzlich die Skalierung je +0,10. Bei J × F ist das Ergebnis ein Verhältnis von Odds Ratios.',
+        'Modell|Variante|Bezeichnung|Term in R|β|Standardfehler|β unten|β oben|p (Wald)|Odds Ratio|OR unten|OR oben|OR je 0,10 J|Unten je 0,10|Oben je 0,10|KI-Länge rechts|KI-Länge links',[12,28,24,23,14,17,14,14,15,14,14,14,16,17,17,18,18]);
       const chains=tab('MCMC','MCMC   /   Kettenstreuung','ESS und Streuung je Modellstatistik. Für Modelle ohne MCMC entfallen diese Werte.',
-        'Modell|Variante|Statistik|Streuung|ESS|Minimum|Maximum',[14,34,32,18,18,17,17]);
+        'Modell|Variante|Statistik|Streuung|ESS|Minimum|Maximum|SD > 0 und ESS ≥ 128',[14,34,32,18,18,17,17,26]);
       const trace=tab('Kettenverlauf','MCMC   /   Blockmittelwerte','Zeitlich geordnete Blockmittel der Modellstatistiken aus dem Laufprotokoll. Die Darstellung fasst die Kette zusammen.',
         'Modell|Variante|Block|Statistik|Mittelwert',[14,36,14,34,20]);
       const messages=tab('R-Meldungen','R   /   Verlauf und Warnungen','Zwischenmeldungen sind in zeitlicher Reihenfolge aufgeführt. Warnungen und Abschlussmeldung gemeinsam beurteilen.',
@@ -103,13 +110,13 @@
         const start=coeff.rows.length;
         for(const t of r.terms){
           const exp=(x,k=1)=>finite(x)?Math.exp(x*k):null;
-          const scaled=t.term==='edgecov.J'?[t.beta,t.low,t.high].map(x=>exp(x,.1)):[];
-          coeff.rows.push([id,v,label(t.term),t.term,t.beta,t.se,t.low,t.high,t.p,t.odds??exp(t.beta),exp(t.low),exp(t.high),...scaled]);
+          const scaled=['edgecov.J','edgecov.JF'].includes(t.term)?[t.beta,t.low,t.high].map(x=>exp(x,.1)):[null,null,null];
+          coeff.rows.push([id,v,label(t.term),t.term,t.beta,t.se,t.low,t.high,t.p,t.odds??exp(t.beta),exp(t.low),exp(t.high),...scaled,t.high-t.beta,t.beta-t.low]);
         }
-        if(normal)plot(coeff,id+'   /   ERGM-Koeffizienten β',2,[[4,'β']],'bar',start,r.terms.length);
+        if(normal)plots.push({tab:coeff,title:id+'   /   ERGM-Koeffizienten β mit 95-%-KI',cat:2,series:[[4,'β']],start,count:r.terms.length,errors:[15,16]});
         addGof(id,'ERGM · '+v,r.gof,100,r.seed+1);
         for(const [k,h] of (r.chain||[]).entries()){
-          chains.rows.push([id,v,h.term,h.sd,h.ess,h.min,h.max]);
+          chains.rows.push([id,v,h.term,h.sd,h.ess,h.min,h.max,h.sd>0&&h.ess>=128?'Ja':'Prüfen']);
           const from=trace.rows.length;
           (r.trace_blocks||[]).forEach((a,b)=>trace.rows.push([id,v,b+1,h.term,a[k]]));
           if(!all&&normal&&k===0)plot(trace,id+'   /   '+label(h.term)+' nach MCMC-Block',2,[[4,'Blockmittel']],'line',from,trace.rows.length-from);
@@ -197,6 +204,7 @@
       meta.rows.push(['Vergleich','Berechnet (UTC)',stamp(c.time)],['Vergleich','Seed',c.seed],['Vergleich','Verfahren',c.method]);
       if(qrows.length)meta.rows.push(['Vergleich','Gradspanne',c.degreeRange.join(' – ')],['Vergleich','Tetradenkontraste',c.contrasts],['Vergleich','Beteiligte Personen',c.contributors]);
     }
+    if(!archive&&d.locations)meta.rows.push(['Orte','Ø Jaccard A',d.locations.meanJ],['Orte','Orte insgesamt',d.locations.sites],['Orte','Beidseitig bekannt, Minimum',d.locations.minKnown]);
     return {tabs:tabs.filter(t=>t.rows.length),plots};
   }
   const api={available,validate,models,build,export(d,scope,archive){const {tabs,plots}=build(d,scope,archive);return render(tabs,plots);}};

@@ -13,7 +13,7 @@
     const formats=[[0,0,0],[1,2,0],[2,3,0],[3,4,0],[4,7,0],[5,8,0]];
     for(const n of [0,164,165,166])for(const f of [5,6])formats.push([0,f,n]);
     return '<styleSheet xmlns="'+main+'"><numFmts count="3">'+
-      ['0.0000;[Red](0.0000);0.0000','0.000E+00','0.00%'].map((fmt,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+fmt+'"/>').join('')+
+      ['0.0000;-0.0000;0.0000','0.000E+00','0.00%'].map((fmt,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+fmt+'"/>').join('')+
       '</numFmts><fonts count="'+fonts.length+'">'+fonts.map(([c,size,b])=>'<font>'+(b?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+c+'"/><name val="Calibri"/></font>').join('')+
       '</fonts><fills count="'+fills.length+'">'+fills.map((f,i)=>'<fill><patternFill patternType="'+(i<2?f:'solid')+'">'+(i<2?'':'<fgColor rgb="FF'+f+'"/><bgColor indexed="64"/>')+'</patternFill></fill>').join('')+
       '</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
@@ -64,7 +64,7 @@
       '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'+
       (cover&&charts?'<drawing r:id="rId1"/>':'')+'</worksheet>';
   }
-  function chart({tab,title,cat,series,start=0,count=tab.rows.length,type='bar'}){
+  function chart({tab,title,cat,series,start=0,count=tab.rows.length,type='bar',errors}){
     const rows=tab.rows.slice(start,start+count);
     const ref=(x,num)=>{
       const tag=num?'num':'str',key='$'+col(x+1)+'$';
@@ -74,10 +74,13 @@
     };
     const line=type==='line',horizontal=type==='bar',kind=line?'lineChart':'barChart';
     const fill=i=>'<a:solidFill><a:srgbClr val="'+color[i%4]+'"/></a:solidFill>';
+    const intervals=errors?'<c:errBars><c:errDir val="x"/><c:errBarType val="both"/><c:errValType val="cust"/><c:noEndCap val="0"/>'+
+      '<c:plus>'+ref(errors[0],true)+'</c:plus><c:minus>'+ref(errors[1],true)+'</c:minus>'+
+      '<c:spPr><a:ln w="18000">'+fill(2)+'</a:ln></c:spPr></c:errBars>':'';
     const data=series.map(([x,label],i)=>'<c:ser><c:idx val="'+i+'"/><c:order val="'+i+'"/><c:tx><c:v>'+xml(label)+'</c:v></c:tx>'+
       (line?'<c:spPr><a:ln w="25400">'+fill(i)+'</a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>':
         '<c:spPr>'+fill(i)+'</c:spPr><c:invertIfNegative val="0"/>')+
-      '<c:cat>'+ref(cat,false)+'</c:cat><c:val>'+ref(x,true)+'</c:val></c:ser>').join('');
+      intervals+'<c:cat>'+ref(cat,false)+'</c:cat><c:val>'+ref(x,true)+'</c:val></c:ser>').join('');
     const axis=(category,id,cross,pos)=>'<c:'+(category?'catAx':'valAx')+'><c:axId val="'+id+'"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="'+pos+'"/>'+
       (category?'':'<c:majorGridlines><c:spPr><a:ln w="9000"><a:solidFill><a:srgbClr val="E0EAED"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="0"/>')+
       '<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="'+cross+'"/><c:crosses val="autoZero"/>'+
