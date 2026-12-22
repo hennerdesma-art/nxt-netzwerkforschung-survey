@@ -356,6 +356,32 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     assert.equal(await q3.locator('td').nth(2).innerText(),'100,00 %');
     await p.locator('.v2-nav [data-route="hypotheses"]').click();
     await text(p,'#v2-heading','Hypothesis Analysis');
+    if(V3){
+      const hp=p.locator('.hp');
+      await hp.locator('.hp-stats').waitFor({timeout:10000});
+      assert.ok(await p.locator('#v2-controls').isHidden());
+      assert.match(await hp.locator('.hp-stats').innerText(),/4 \/ 27/);
+      assert.match(await hp.innerText(),/H01a · M02/);
+      assert.equal(await hp.locator('[data-hp-id]').count(),5);
+      assert.equal(await hp.locator('figure').count(),2);
+      assert.equal(await hp.locator('figure circle').count(),16);
+      await hp.locator('[data-hp-id="H1b"]').click();
+      assert.match(await hp.innerText(),/zweiseitig/i);
+      await hp.locator('[data-hp-parts]').selectOption('5');
+      assert.equal(await hp.locator('.hp-band').count(),5);
+      await hp.locator('[data-hp-id="H2"]').click();
+      assert.match(await hp.innerText(),/J × F/);
+      await hp.locator('[data-hp-id="H3"]').click();
+      assert.match(await hp.innerText(),/Alle 10 B1-Beziehungen/);
+      assert.match(await hp.innerText(),/10 Paare · Ø/);
+      await hp.locator('[data-hp-id="team"]').click();
+      await hp.locator('details').filter({hasText:'H1a · Regelmäßiger Austausch'}).locator('summary').click();
+      assert.ok(await hp.locator('[data-hp-note="H1adecision"]').isDisabled());
+      assert.equal(await hp.locator('[data-hp-note="H3decision"]').count(),0);
+      await hp.locator('[data-hp-note="H1avisual"]').fill('Matrix <B3> & Prüfung');
+      await hp.locator('[data-hp-id="H1b"]').click();
+      await hp.locator('[data-hp-action="model"]').click();
+    }else{
     await p.getByRole('heading',{name:'Funktionale Wegeüberschneidung',exact:true}).waitFor();
     await p.locator('[data-socio-overlap="pending"]').waitFor();
     await p.locator('[data-socio-tab="h02"]').click();
@@ -381,7 +407,9 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('[data-action="reset"]').first().click();
     await p.locator('[data-mode="standard"]').click();
     await p.locator('.v2-nav [data-route="models"]').click();
+    }
     await text(p,'#v2-heading','Statistical Models');
+    if(V3)await p.locator('.hp-archive>summary').click();
     await p.getByRole('heading',{name:'Modellgrundlage',exact:true}).waitFor();
     if(V3){
       const lab=p.locator('.er-lab');
@@ -443,7 +471,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
           if(!code.includes('set.seed(')||!code.includes('matrix(c('))throw Error('Missing numeric model input');
           progress('Modell wird geschätzt und geprüft');
           if(code.includes('edgecov(JF)'))throw Error('Unconstrained MCMC sampling did not mix at all. Testdiagnose');
-          return {terms:[{term:'edgecov.J',beta:0.3,se:0.1,low:0.104,high:0.496,p:0.003,odds:1.35}],
+          return {observed:27,edges:4,missing:1,terms:[{term:'edgecov.J',beta:0.3,se:0.1,low:0.104,high:0.496,p:0.003,odds:1.35}],
             gof:[{measure:'Kanten',observed:10,mean:11,low:5,high:17}],packages:{ergm:'synthetic'},
             warnings:[],seed:Number(code.match(/set.seed\((\d+)\)/)[1]),version:'synthetic',AIC:30,BIC:31,logLik:-14};
         }}}};
@@ -498,6 +526,26 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       await lab.locator('[data-er-feedback]').filter({hasText:'anderen Datenstand'}).waitFor({timeout:8000});
       const converted=await workbookDownload('archive','Gesamtbericht',upload(full));
       assert.ok(converted.includes('Gespeichertes Protokoll')&&converted.includes('Koeffizienten'));
+      await p.locator('.v2-nav [data-route="hypotheses"]').click();
+      const hp=p.locator('.hp');
+      await hp.locator('.hp-stats').waitFor({timeout:10000});
+      await hp.locator('[data-hp-id="H2"]').click();
+      assert.match(await hp.innerText(),/Schätzung fehlgeschlagen/);
+      await hp.locator('[data-hp-id="H1a"]').click();
+      assert.match(await hp.innerText(),/1,030/);
+      await hp.locator('[data-hp-id="team"]').click();
+      assert.equal(await hp.locator('[data-hp-note="H1avisual"]').inputValue(),'Matrix <B3> & Prüfung');
+      const [sheet]=await Promise.all([p.waitForEvent('download',{timeout:10000}),hp.locator('[data-hp-action="export"]').first().click()]);
+      const data=fs.readFileSync(await sheet.path());
+      assert.match(sheet.suggestedFilename(),/^NXT_Hypothesen_/);
+      assert.ok(data.includes('Matrix &lt;B3&gt; &amp; Prüfung')&&!data.includes('synthetic-'));
+      await hp.locator('[data-hp-id="H2"]').click();
+      await hp.locator('[data-hp-file]').setInputFiles(upload(foreign));
+      await hp.locator('[data-hp-feedback]').filter({hasText:'Import abgelehnt'}).waitFor({timeout:8000});
+      await hp.locator('[data-hp-file]').setInputFiles(upload(full));
+      await hp.locator('.hp-source').filter({hasText:'Gespeichertes Protokoll'}).waitFor({timeout:8000});
+      await p.locator('.v2-nav [data-route="models"]').click();
+      await p.locator('.hp-archive>summary').click();
       await p.setViewportSize({width:390,height:844});
       assert.ok(await lab.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Mobile ERGM width');
       await p.setViewportSize({width:1440,height:950});
@@ -593,9 +641,14 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
     await p.locator('[data-socio-tab="distance"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile socio-spatial charts must not overflow');
     await p.locator('.v2-nav [data-route="hypotheses"]').click();
-    await p.locator('[data-socio-tab="h02"]').click();
+    if(V3){
+      const hp=p.locator('.hp');
+      await hp.locator('.hp-stats').waitFor({timeout:10000});
+      await hp.locator('[data-hp-id="H2"]').click();
+    }else await p.locator('[data-socio-tab="h02"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile hypothesis tables must stay in scroll region');
     await p.locator('.v2-nav [data-route="models"]').click();
+    if(V3)await p.locator('.hp-archive>summary').click();
     await p.locator('[data-model-tab="readiness"]').click();
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Mobile model page must not overflow');
     await p.locator('.v2-nav [data-route="quality"]').click();

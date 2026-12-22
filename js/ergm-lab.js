@@ -145,6 +145,10 @@
     a.modes.forEach(x=>lines.push(['M08',x.mode||'NA',null,null,null,null,null,null,a.seed,a.n,a.dyads,null,a.hash,lib.version,null,x.n,x.mode&&x.n>=3?x.mean:null]));
     return '\ufeff'+lines.map(row=>row.map(x=>typeof x==='number'?String(x).replace('.',','):x??'').join(';')).join('\r\n');
   }
+  async function prepareInput(ctx,records){
+    const d=J.create(records,ctx.persons),s=root.NXTB3.prepare(J,d,ctx);
+    return {s,h:await fingerprint([lib.version,d.eligible,s.data])};
+  }
   function createSession(){
     const drafts=Object.fromEntries(lib.models.map(m=>[m.id,m.formula]));
     const runs={},errors={},errorDetails={},calibrations={};
@@ -246,6 +250,7 @@
         ${mode==='standard'?'':'<p class="er-alert">Die aktuelle Filterauswahl hat keinen Einfluss auf die feste Modellpopulation.</p>'}
         ${dataset?`<div class="er-stats">${stats.map(([v,k])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')}</div>
           <p>B1 insgesamt ${dataset.b1} · Dichte ${fmt(100*dataset.edges/dataset.observed,2)} % der beobachteten Paare · Ø Jaccard A ${fmt(dataset.meanJ)}. Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
+        <a class="text-link" href="#hypotheses">Zur Hypothesenanalyse mit diesen Ergebnissen →</a>
         ${overview(locked)}
         <h3>ERGM in R · Referenzmodelle und Diagnostik</h3>
         <p>Für die geplanten Strukturmodelle separat starten. WebR lädt beim ersten Mal Statistikpakete. Zeitlimit inklusive Laden je Lauf 2 Minuten, pro Serie 6 Minuten. Die Vergleichsrechnung bleibt erhalten.</p>
@@ -290,8 +295,7 @@
       const ctx=source;
       const records=await read();
       if(ticket!==epoch||ctx!==source)throw Error('Sitzung abgelaufen.');
-      const d=J.create(records,ctx.persons),s=root.NXTB3.prepare(J,d,ctx);
-      const h=await fingerprint([lib.version,d.eligible,s.data]);
+      const {s,h}=await prepareInput(ctx,records);
       if(ticket!==epoch)throw Error('Sitzung abgelaufen.');
       if(hash&&h!==hash){
         for(const group of [runs,errors,errorDetails,calibrations])for(const k of Object.keys(group))delete group[k];
@@ -427,6 +431,8 @@
       render('[data-er="'+(action==='stop'?'run':action)+'"]'+(action==='select'?'[data-id="'+active+'"]':''));
     }
     return {
+      resultsFor(h){return !job&&dataset&&hash===h&&book.available(snapshot(),'all')?snapshot():null;},
+      focusModel(id){if(!job&&model(id)){active=id;view=runs[id]?'result':'editor';}},
       destroy(){cancel();comparisonRun=null;attempts.length=0;el=null;source=null;read=null;authorize=null;dataset=null;},
       mount(host,ctx,access,load,analysisMode){
         el=document.createElement('section');el.className='panel er-lab';el.setAttribute('aria-label','ERGM mit WebR');
@@ -454,5 +460,5 @@
       }
     };
   }
-  root.NXTERGMLab=Object.freeze({createSession});
+  root.NXTERGMLab=Object.freeze({createSession,prepareInput});
 })(globalThis);
