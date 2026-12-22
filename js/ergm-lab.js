@@ -16,7 +16,7 @@
     <p>H01a erwartet einen positiven Zusammenhang. H01b prüft in M05 einen Zusammenhang in beide Richtungen. H02 bezieht sich auf den Interaktionsterm in M06; ein positiver Jaccard-Haupteffekt wird dafür nicht vorausgesetzt. M07 untersucht Häufigkeit und M08 die Austauschform explorativ.</p>
     <p>Wald-Tests, zweiseitig, α = 0,05, 95-%-Konfidenzintervalle. Die Ergebnisse sind vorläufig. Konvergenz, Modellgüte und Sensitivität müssen vor der Interpretation beurteilt werden.</p></details>`;
   function download(name,text){
-    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    const url=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type:'text/plain;charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);
     try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
   }
@@ -198,6 +198,28 @@
         worker.postMessage(data);
       });
     }
+    const book=root.NXTERGMWorkbook;
+    let excelScope='all',excelNotice='';
+    function snapshot(){
+      return {input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,b1:dataset.b1,
+        observed:dataset.observed,missing:dataset.missing,rule:'B1 OR & B3 mean >= 3; missing = NA',
+        runs:list(),calibrations,errors,errorDetails,attempts,comparisonRun};
+    }
+    function excelPanel(locked){
+      const disabled=locked?'disabled':'';
+      const options=book.models.map(m=>'<option value="'+m.id+'" '+(excelScope===m.id?'selected':'')+'>'+m.id+' · '+esc(m.name)+'</option>').join('');
+      const ready=dataset&&book.available(snapshot(),excelScope);
+      return `<section class="er-excel" aria-label="Excel-Export">
+        <h3>Excel-Export <span class="er-badge">.xlsx</span></h3>
+        <p>Ergebnisse, Diagramme und Diagnostik für alle Modelle oder ein einzelnes Modell. Ausstehende und abgebrochene Läufe sind gekennzeichnet.</p>
+        <div class="er-actions"><label>Umfang<select data-er-scope ${disabled}><option value="all">Gesamtbericht · M01–M08</option>${options}</select></label>
+        ${btn('xlsx','Excel herunterladen',true,locked||!ready)}
+        ${btn('archive','JSON-Protokoll in Excel umwandeln',false,locked)}
+        <input hidden type="file" accept=".json,application/json" data-er-archive aria-label="Gespeichertes Laufprotokoll"></div>
+        <small>Die Auswahl gilt auch für gespeicherte Protokolle derselben Version und desselben Datenstands. Die Umwandlung erfolgt lokal und verändert die Sitzung nicht.</small>
+        <div role="status" data-er-feedback>${esc(excelNotice||(!ready&&!locked?'Für den direkten Download zuerst die gewählte Analyse berechnen.':''))}</div>
+      </section>`;
+    }
     function overview(locked){
       return `<section class="na-start" aria-label="Analyse starten">
         <div class="er-line"><div><h3>Schnellanalyse · M01–M08</h3>
@@ -205,6 +227,7 @@
         <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('full','Komplettlauf starten',true)+btn('analysis','Nur Schnellanalyse')+btn('inspect','Daten prüfen')}</div></div>
         ${locked?`<div role="status" class="na-progress"><span>${esc(job+' · '+phase)}</span> · <time data-er-time>${elapsed()}</time>${job==='Vergleich'?`<progress max="19" value="${step}" aria-label="Fortschritt"></progress>`:''}</div>`:`<div class="na-notice" role="status">${esc(/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?notice:"")}</div>`}
         ${comparisonRun||attempts.length?`<div class="er-actions">${comparisonRun?btn('csv','Koeffizienten (.csv)',false,locked):''}${btn('save','Laufprotokoll (.json)',false,locked)}</div>`:''}
+        ${excelPanel(locked)}
         ${comparisonRun?report(comparisonRun):''}</section>`;
     }
     function elapsed(){
@@ -254,6 +277,7 @@
         history.length?comparison(history,term):'<p>Hier erscheinen die Effekte und Gütemaße der berechneten Modelle.</p>'}
         </div></div>
         <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('run',active+' in R berechnen')+btn('all','Alle sechs in R berechnen')}
+        ${dataset&&book.available(snapshot(),active)?btn('single',active+' als Excel (.xlsx)',false,locked):''}
         ${dataset?btn('script',a?'R-Skript mit Daten':'R-Entwurf mit Daten',false,locked):''}</div>
         <div class="er-status">${locked?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(job?status:/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?"":notice)}</span> ${locked?'<span data-er-time>'+elapsed()+'</span>':''}</div>
         <p>Entwürfe und Ergebnisse bleiben bis zur Aktualisierung oder Abmeldung in dieser Sitzung. Gespeicherte Dateien gehören in die geschützte Forschungsablage.</p>
@@ -286,9 +310,11 @@
       if(/membership|export|snapshot|context|session|rolle|zugriff|access/i.test(message))return 'Berechtigung oder Datenstand geändert. Bitte aktualisieren.';
       return message.slice(0,600);
     }
-    async function execute(action){
+    async function execute(action,file){
       if(job)return;
       const ticket=++epoch,selected=active;
+      const excel=['xlsx','single','archive'].includes(action),scope=action==='single'?active:excelScope;
+      excelNotice='';
       const queue=action==='all'||action==='full'?lib.models.map(m=>m.id):[active];
       started=Date.now();job='Prüfung';notice='';phase='Daten und Zugriff werden geprüft';render();
       clock=setInterval(()=>{el?.querySelectorAll('[data-er-time]').forEach(t=>t.textContent=elapsed());},1000);
@@ -309,11 +335,28 @@
           if(action==='analysis')return;
           for(const id of queue)formulas[id]=model(id).formula;
         }
+        if(excel){
+          let data={...snapshot(),locations:{meanJ:dataset.meanJ,sites:dataset.sites,minKnown:dataset.minKnown}};
+          if(file){
+            if(file.size>8*1024*1024)throw Error('Das Protokoll ist größer als 8 MB.');
+            try{data=book.validate(JSON.parse(await file.text()));}
+            catch{throw Error('Bitte ein vollständiges JSON-Laufprotokoll aus '+lib.version+' auswählen.');}
+            if(ticket!==epoch)return;
+            if(data.input!==hash||['n','dyads','observed','missing','edges','b1'].some(k=>data[k]!==dataset[k]))
+              throw Error('Das Protokoll gehört zu einem anderen Datenstand.');
+          }
+          if(!book.available(data,scope))throw Error('Für diese Auswahl liegen keine Ergebnisse vor.');
+          const blob=book.export(data,scope,!!file);
+          await authorize();if(ticket!==epoch)return;
+          download('NXT_'+(scope==='all'?'Gesamtbericht':scope)+'_'+hash.slice(0,12)+'.xlsx',blob);
+          excelNotice=notice='Excel-Datei für '+(scope==='all'?'alle Modelle':scope)+' vorbereitet.';
+          return;
+        }
         if(action==='csv'&&comparisonRun){download('NXT_Vergleich_'+hash.slice(0,12)+'.csv',csv(comparisonRun));notice='CSV vorbereitet.';return;}
         if(action==='inspect'){notice='Daten geprüft. '+dataset.observed+' beobachtete Paare, '+dataset.missing+' unbekannt.';return;}
         if(action==='save'||action==='script'){
           const a=runs[selected];
-          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({input:hash,version:lib.version,webr:'0.6.0',n:dataset.n,dyads:dataset.dyads,edges:dataset.edges,b1:dataset.b1,observed:dataset.observed,missing:dataset.missing,rule:'B1 OR & B3 mean >= 3; missing = NA',runs:list().map(a=>({...a,script:lib.script(a.formula,a.seed)})),calibrations,errors,errorDetails,attempts,comparisonRun},null,2));
+          if(action==='save')download('NXT_ERGM_'+hash.slice(0,12)+'.json',JSON.stringify({...snapshot(),runs:list().map(a=>({...a,script:lib.script(a.formula,a.seed)}))},null,2));
           else download('NXT_'+selected+'_'+hash.slice(0,12)+'.R','# Interne Forschungsdaten · '+hash+'\n'+lib.inputs(dataset.data)+'\n'+lib.script(a?.formula||drafts[selected],a?.seed||lib.seed)+'\n');
           notice='Download vorbereitet.';return;
         }
@@ -368,12 +411,13 @@
         }
         notice=(action==='full'?'Schnellanalyse beendet. R · ':'')+success+' von '+queue.length+' Modellen berechnet · '+elapsed()+'. '+(success<queue.length?'Fehlgeschlagene Läufe sind markiert.':'Ergebnisse vorläufig.');
         if(success){view=queue.length>1?'compare':'result';if(!runs[active])active=queue.find(id=>runs[id]);}
-      }catch(e){if(ticket===epoch){finish(/Zeitlimit/.test(e.message)?'timeout':'error',failure(e));notice=failure(e);}}
+      }catch(e){if(ticket===epoch){finish(/Zeitlimit/.test(e.message)?'timeout':'error',failure(e));notice=failure(e);if(excel)excelNotice=notice;}}
       finally{if(ticket===epoch){job='';phase='';clearInterval(clock);render(action==='analysis'?'[data-er="analysis"]':action==='inspect'?'[data-er="inspect"]':'[data-er="'+action+'"]');}}
     }
     function click(event){
       const b=event.target.closest('button[data-er]');if(!b)return;
       const action=b.dataset.er;
+      if(action==='archive'){el.querySelector('[data-er-archive]').click();return;}
       if(action==='stop'){cancel();for(const entries of Object.values(calibrations))for(const e of Object.values(entries))if(e.status==='running'){e.status='error';e.error='Berechnung abgebrochen.';}notice='Berechnung abgebrochen.';}
       else if(action==='select'){active=b.dataset.id;view=runs[active]?'result':calibrations[active]?'calibration':'editor';}
       else if(action==='reset'){drafts[active]=model(active).formula;notice='Ursprüngliche Modellformel wiederhergestellt.';}
@@ -396,6 +440,13 @@
           el.querySelector('[data-er-script]').textContent=scriptPreview();
         });
         el.addEventListener('change',e=>{
+          if(e.target.matches('[data-er-scope]')){
+            excelScope=e.target.value;excelNotice='';
+            const ready=dataset&&book.available(snapshot(),excelScope);
+            el.querySelector('[data-er="xlsx"]').disabled=!ready||!!job;
+            el.querySelector('[data-er-feedback]').textContent=ready?'':'Für den direkten Download zuerst die gewählte Analyse berechnen.';
+          }
+          if(e.target.matches('[data-er-archive]')&&e.target.files[0])execute('archive',e.target.files[0]);
           if(e.target.matches('[data-er-scale]')){odds=e.target.value==='odds';render('[data-er-scale]');}
           if(e.target.matches('[data-er-term]')){term=e.target.value;render('[data-er-term]');}
         });
