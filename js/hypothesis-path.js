@@ -26,7 +26,7 @@
     {id:'H3',code:'H03',title:'Spontaner Austausch',model:'M08',
       claim:'Je stärker sich die genutzten Orte überschneiden, desto häufiger berichten Personen in bestehenden Beziehungen auch von spontanem Austausch.',
       idea:'Genutzte Orte können ungeplante Gespräche ermöglichen. Hier betrachten wir alle B1-Beziehungen einschließlich seltener Kontakte.',
-      test:'M08 beschreibt pro B4-Kategorie die Anzahl und den mittleren Jaccard-Index. Ergänzend zeigen wir je Jaccard-Bereich den Anteil mit spontanem Anteil am Austausch. „Beides“ bleibt in der Tabelle separat.',
+      test:'M08 beschreibt pro B4-Kategorie die Anzahl und den mittleren Jaccard-Index. Ergänzend zeigen wir je Jaccard-Bereich den Anteil der Beziehungen mit spontanem Austausch. „Beides“ bleibt in der Tabelle separat.',
       limit:'B4 erfasst die Form des Austauschs. Die Anzahl spontaner Gespräche lässt sich daraus nicht ableiten. H3 bleibt rein beschreibend.',
       probe:'Vergleicht „spontan“ mit „geplant“ und betrachtet „beides“ gesondert. Prüft, ob sich das Muster bei einer anderen Gruppierung der Ortsüberschneidung ändert.'}
   ];
@@ -70,8 +70,13 @@
   }
   function compatible(d,s,hash){
     if(!d||d.version!==lib.version||d.input!==hash||['n','dyads','edges','b1','observed','missing'].some(k=>d[k]!==s[k]))return false;
-    return Array.isArray(d.runs)&&d.runs.every(r=>r.hash===hash&&['observed','missing','edges'].every(k=>r[k]===s[k]))&&
-      (!d.comparisonRun||d.comparisonRun.hash===hash&&d.comparisonRun.known===s.observed);
+    const c=d.comparisonRun;
+    if(c&&(c.hash!==hash||c.known!==s.observed||c.n!==s.n||c.dyads!==s.dyads||
+      !Array.isArray(c.ordinal)||!Array.isArray(c.rows)||!Array.isArray(c.frequencyCounts)||
+      c.frequencyCounts.reduce((a,b)=>a+b,0)!==s.b1-s.missing||
+      c.ordinal.some(x=>!x.error&&x.n!==s.b1-s.missing)))return false;
+    return Array.isArray(d.runs)&&d.runs.every(r=>r.hash===hash&&['observed','missing','edges'].every(k=>r[k]===s[k])&&
+      Array.isArray(r.terms)&&['warnings','messages','chain','gof'].every(k=>r[k]==null||Array.isArray(r[k])));
   }
   function evidence(d,id,key){
     const r=d?.runs.find(r=>r.id===id),spec=lib.models.find(m=>m.id===id);
@@ -80,7 +85,7 @@
     if(r.custom||r.formula!==spec.formula)return open('Eigene Formel · gesondert prüfen');
     const t=r.terms.find(t=>t.term===key);
     if(!t||![t.beta,t.low,t.high,t.p,t.se].every(finite)||t.p<0||t.p>1||t.se<=0||t.low>t.beta||t.high<t.beta)return open('Schätzung unvollständig');
-    const step=['edgecov.J','edgecov.JF'].includes(key)?.1:1;
+    const step=['edgecov.J','edgecov.JF'].includes(key) ? 0.1 : 1;
     const interval=[t.beta,t.low,t.high].map(x=>Math.exp(x*step));
     if(!interval.every(v=>finite(v)&&v>0))return open('Instabile Effektgröße');
     const structural=spec.formula.includes('gwdegree');

@@ -417,7 +417,9 @@
         win.NXTAnalyticsSocio.mount(host,a,state.data,p[0],state.socioPrefs);
       }else if(p[0]==="models"){
         if(!win.NXTAnalyticsModels?.mount)throw Error("Statistical model module missing");
+        const keepOpen=host.querySelector(".hp-archive")?.open;
         host.innerHTML='<details class="panel hp-archive"><summary>Ergänzende Analysen · Distanzen, Wege, Cluster und frühere Importe</summary><p>Dieser Bereich verwendet das frühere Distanz- und Wegekonzept. Die dortigen H-Kürzel und Freigaben gelten nur für diesen Altbestand. Die aktuelle Hypothesenprüfung nutzt Jaccard A.</p><div data-legacy-models></div></details>';
+        if(keepOpen)host.querySelector(".hp-archive").open=true;
         const legacy=host.querySelector("[data-legacy-models]");
         win.NXTAnalyticsModels.mount(legacy,state.data,engine,state.modelPrefs,state.mode);
         legacy.insertAdjacentHTML("afterbegin",win.NXTAnalyticsScience.statusHtml(state.data,engine,win.NXTAnalyticsSocio));

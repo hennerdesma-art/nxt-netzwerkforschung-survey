@@ -108,7 +108,7 @@
     };
     return `<details><summary>Prüfauftrag für die KI- und Visualisierungsgruppe</summary>
       <p>${m.probe}</p>
-      ${m.id==='H1a'?`<p>Ab J ≥ 0,50 ohne regelmäßigen Austausch · ${example(high,r=>!r.Y)}<br>Unter J &lt; 0,25 mit regelmäßigem Austausch · ${example(low,r=>r.Y)}</p><small>Die Grenzwerte dienen der explorativen Suche nach Gegenbeispielen.</small>`:''}
+      ${m.id==='H1a'?`<p>Bei J ≥ 0,50 ohne regelmäßigen Austausch · ${example(high,r=>!r.Y)}<br>Unter J &lt; 0,25 mit regelmäßigem Austausch · ${example(low,r=>r.Y)}</p><small>Die Grenzwerte dienen der explorativen Suche nach Gegenbeispielen.</small>`:''}
       <p>Erfasst Muster, Bezugsgröße, Gegenbeispiel, alternative Erklärung und Quelle. Prüft jede Auffälligkeit an der Ausgangsmatrix. Es werden keine Daten an einen KI-Dienst gesendet.</p></details>`;
   }
   function synthesis(state,d){
@@ -175,7 +175,7 @@
         ${review?(a?synthesis(state,d):'<p>Die Zusammenführung benötigt eine geprüfte Datengrundlage.</p>'):`
         <section class="panel hp-card">${title('01',m.id+' · '+m.title)}
           <div class="hp-line"><span class="hp-tag">${m.code} · ${m.model} · ${m.id==='H3'?'Explorativ':m.id==='H1b'?'Zweiseitig':'Positive Richtung erwartet'}</span></div>
-          <p class="hp-claim">${m.claim}</p><p>${m.idea}</p>${!a?'<p>'+m.test+'</p>':''}</section>
+          <p class="hp-claim">${m.claim}</p><p>${m.idea}</p>${!a?'<p>'+m.test+'</p><p>'+m.limit+'</p><p>'+m.probe+'</p>':''}</section>
         ${a?`<section class="panel hp-card">${title('02','Muster im beobachteten Netzwerk')}
           ${m.id==='H3'?modes(a):''}${distribution(m,a,state.parts)}${brief(a,m)}</section>
         <section class="panel hp-card">${title('03',m.id==='H3'?'Austauschform einordnen':'Modellbefund und Unsicherheit')}
@@ -187,7 +187,7 @@
     }
     function bind(log){
       if(log&&!H.compatible(log,s,h))throw Error('mismatch');
-      const rev=JSON.stringify(log?.runs.map(r=>[r.id,r.time,r.formula,r.terms.map(t=>t.beta)]));
+      const rev=JSON.stringify(log?.runs.map(r=>[r.id,r.time,r.formula,r.terms,r.gof,r.warnings]));
       if(state.revision!==rev){
         for(const m of H.paths)delete state.notes[m.id+'decision'];
         if(state.revision)feedback='Modellstand geändert. Notizen gegenprüfen und Bewertung neu auswählen.';
@@ -208,10 +208,14 @@
         s=check.s;state.hash=h=check.h;a=H.summarize(s);
         if(action==='file'){
           if(file.size>8*1024*1024)throw Error('invalid');
-          const parsed=root.NXTERGMWorkbook.validate(JSON.parse(await file.text()));
+          let parsed;
+          try{
+            parsed=root.NXTERGMWorkbook.validate(JSON.parse(await file.text()));
+            if(!H.compatible(parsed,s,h))throw Error('mismatch');
+            for(const m of H.paths)H.estimates(parsed,m.id);
+          }catch{throw Error('invalid');}
           if(!active())return;
-          if(!H.compatible(parsed,s,h))throw Error('mismatch');
-          for(const m of H.paths)H.estimates(parsed,m.id);
+          await api.authorize();if(!active())return;
           bind(parsed);state.archive=parsed;
         }else if(action==='export'){
           const blob=workbook(state,s,h,a,d),link=document.createElement('a');
