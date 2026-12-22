@@ -9,7 +9,7 @@
     ["social","02","Social Network","Austauschbeziehungen, Netzwerkstruktur und Homophilie.","network"],
     ["spatial","03","Spatial Network","Campus, Bürostandorte, Distanzen und Präsenz.","map"],
     ["socio-spatial","04","Socio-Spatial Analytics","Zusammenhang zwischen räumlicher Nähe und fachlichem Austausch.","merge"],
-    ["hypotheses","05","Hypothesis Analysis","Deskriptive Auswertungen zu H01, H02 und H03.","flask"],
+    ["hypotheses","05","Hypothesis Analysis","Von der Forschungsfrage zur gemeinsamen Bewertung von H1a, H1b, H2 und H3.","flask"],
     ["models","06","Statistical Models","ERGM, MRQAP, Modellgüte und Robustheit.","chart"],
     ["quality","07","Data Quality & Export","Datenqualität, Datenschutz und Forschungsdatensätze.","database"]
   ];
@@ -133,7 +133,7 @@
   }
   function disposeLab(){
     state.lab?.destroy();
-    state.lab=null;
+    state.lab=null;state.hypotheses=null;state.nextModel=null;
   }
   function clearProtected(kind,message){
     disposeLab();
@@ -264,11 +264,12 @@
   }
   function renderControls(){
     const host=doc.getElementById("v2-controls");if(!host)return;
+    host.hidden=currentPage()[0]==="hypotheses";
     const modeNames={standard:"Standardanalyse",explore:"Explorativ",robust:"Robustheit"};
     const modeText={standard:"Verbindliche Berechnungsgrundlage: ungerichtete Oder-Regel, mittlere B3-Häufigkeit, Gesamtpopulation.",explore:"Population, Paare und Kanten getrennt filtern. Die Grundgesamtheit bleibt transparent.",robust:"Vorab definierte Sensitivitätsanalysen; unveränderte Grundgesamtheit."};
     let controls="";
     if(state.mode==="explore"){
-      controls=`<section class="panel v2-filter"><div class="v2-filter-head"><div class="v2-filter-title">${icon("sliders")}<div><h2>Global Filters</h2><p id="v2-filter-count">${activeCount()} aktive Filter · gelten über alle Analysebereiche</p></div></div><div class="v2-filter-actions"><button type="button" class="btn btn-light btn-sm" data-action="reset">Zurücksetzen</button><button type="button" class="btn btn-light btn-sm" data-action="toggle-filters" aria-controls="v2-filter-body" aria-expanded="${state.filterOpen}">${state.filterOpen?"Filter schließen":"Filter öffnen"}</button></div></div><div id="v2-filter-body" class="v2-filter-body" ${state.filterOpen?"":"hidden"}>${defs.map(g=>`<fieldset><legend>${g.title}</legend><div class="v2-filter-grid">${g.fields.map(fieldHtml).join("")}</div></fieldset>`).join("")}<p class="v2-note">Personenfilter verändern die Population. Paarfilter schränken den Nenner ein. Austauschfilter verändern nur die gezählten Kanten, nicht die möglichen Paare. Gruppen mit weniger als drei Personen bzw. kleinen Zellen werden nicht separat ausgewiesen.</p></div></section>`;
+      controls=`<section class="panel v2-filter"><div class="v2-filter-head"><div class="v2-filter-title">${icon("sliders")}<div><h2>Global Filters</h2><p id="v2-filter-count">${activeCount()} aktive Filter · gelten außerhalb der festen Hypothesen- und Modellstichprobe</p></div></div><div class="v2-filter-actions"><button type="button" class="btn btn-light btn-sm" data-action="reset">Zurücksetzen</button><button type="button" class="btn btn-light btn-sm" data-action="toggle-filters" aria-controls="v2-filter-body" aria-expanded="${state.filterOpen}">${state.filterOpen?"Filter schließen":"Filter öffnen"}</button></div></div><div id="v2-filter-body" class="v2-filter-body" ${state.filterOpen?"":"hidden"}>${defs.map(g=>`<fieldset><legend>${g.title}</legend><div class="v2-filter-grid">${g.fields.map(fieldHtml).join("")}</div></fieldset>`).join("")}<p class="v2-note">Personenfilter verändern die Population. Paarfilter schränken den Nenner ein. Austauschfilter verändern nur die gezählten Kanten, nicht die möglichen Paare. Gruppen mit weniger als drei Personen bzw. kleinen Zellen werden nicht separat ausgewiesen.</p></div></section>`;
     }else if(state.mode==="robust"){
       controls=`<section class="panel v2-filter"><div class="v2-filter-head"><div class="v2-filter-title">${icon("sliders")}<div><h2>Robustheitsvariante</h2><p>Explorative Filter sind in diesem Modus nicht aktiv.</p></div></div><div class="v2-field"><label for="v2-preset">Variante</label><select id="v2-preset" data-action="preset">${[["and","Nur gegenseitige Nennungen (Und)"],["no-sv","Ohne reine Selbstverwaltungskontakte"],["max","Maximalwert statt B3-Mittelwert"],["and-no-sv","Und-Regel ohne reine SV-Kontakte"]].map(([key,label])=>`<option value="${key}" ${state.preset===key?"selected":""}>${label}</option>`).join("")}</select></div></div></section>`;
     }
@@ -276,7 +277,7 @@
   }
   function renderContext(){
     const host=doc.getElementById("v2-context");if(!host)return;
-    if(state.mode!=="explore"||!activeCount()){host.replaceChildren();return;}
+    if(currentPage()[0]==="hypotheses"||state.mode!=="explore"||!activeCount()){host.replaceChildren();return;}
     host.innerHTML=`<div class="v2-context" aria-label="Aktive Filter">${activeEntries().map(([key,value])=>{const f=fields.find(x=>x.key===key);if(!f)return "";return `<span class="v2-chip">${esc(f.label)}: ${esc(selectedNames(f,value).join(", "))}<button type="button" data-action="remove-filter" data-key="${key}" aria-label="${esc(f.label)} zurücksetzen">×</button></span>`;}).join("")}</div>`;
   }
   function updateMultiSummaries(){
@@ -286,7 +287,7 @@
       if(s){s.textContent=names.length?names.join(", "):"Alle";s.title=s.textContent;}
       el.querySelectorAll("input[type=checkbox]").forEach(i=>i.checked=value.includes(JSON.parse(i.value)));
     });
-    const label=doc.getElementById("v2-filter-count");if(label)label.textContent=activeCount()+" aktive Filter · gelten über alle Analysebereiche";
+    const label=doc.getElementById("v2-filter-count");if(label)label.textContent=activeCount()+" aktive Filter · gelten außerhalb der festen Hypothesen- und Modellstichprobe";
   }
   function allowedRate(n,d){return Number.isFinite(n)&&Number.isFinite(d)&&d>=3&&n>=0&&n<=d&&countOk(n)&&countOk(d-n);}
   function cohortAllowed(a){
@@ -338,16 +339,10 @@
     social:[["Netzwerkgraph","Interaktive 2D-/3D-Ansicht mit pseudonymisierten Knoten, Kantengewichten und Layoutsteuerung."],["Adjazenzmatrix","Binäre und gewichtete Beziehungen; Fach und Gebäude als Sortierung."],["Zentralität & Struktur","Degree, Betweenness, Transitivität, Pfadlänge und Komponenten."],["Homophilie & Cluster","Assortativität, E-I-Index und gewichtetes Louvain-Verfahren."]],
     spatial:[["Campus & Gebäude","Gebäudemodell, Etagen und validierte Zielpunkte."],["Distanzmatrix","Büro-zu-Büro-Distanzen und Entfernungsklassen."],["Präsenz & Orte","Präsenztage, Infrastruktur und Begegnungsorte."],["Metrisches Wegenetz","Kürzeste Fußwege und gemeinsame Wegabschnitte."]],
     "socio-spatial":[["Nähe und Austausch","Vergleich der Austauschquoten nach Distanzklasse und Fachbeziehung."],["Wegeüberschneidung","Austausch nach Überschneidungsklassen; abhängig vom Wegenetz."],["Präsenz","Gemeinsame Präsenztage in Beziehung zum Austausch."]],
-    hypotheses:[["H01","Wegeüberschneidung und Austauschintensität."],["H02","Räumliche Nähe und fachübergreifender Austausch."],["H03","Spontaner gegenüber geplantem Austausch."]],
     models:[["ERGM","Hauptmodell in R; Modellparameter und Ergebnisimport."],["MRQAP","Kontrollmodell und Permutationsverfahren."],["Robustheit & Modellgüte","Vorab definierte Varianten und Vergleich simulierter Netzwerke."]],
     quality:[["Datenvalidierung","Fehlende Angaben, Raumzuordnung und Konsistenz."],["Datenschutz","Pseudonymisierung, vorläufige Mindestgruppengröße und Exportkontrolle."],["Forschungsmatrizen","R-kompatible Datensätze, CSV und Excel; erst nach Datenschutzprüfung."]]
   };
-  function attachLab(host){
-    host.insertAdjacentHTML("afterbegin",'<h2 class="er-legacy">Weitere Analysen · Distanz, Wege und Ergebnisimport</h2>');
-    if(state.role!=="admin"){
-      host.insertAdjacentHTML("afterbegin",'<p class="v2-note">Die Jaccard-Modelle erfordern den geschützten Zugriff auf die V1-Ortsmatrix. Nur aktive Administratorkonten können sie ausführen.</p>');
-      return;
-    }
+  function modelAccess(page){
     const snapshot=state.data,generation=state.generation,id=state.userId;
     async function authorize(){
       const a=await checkMember();
@@ -358,23 +353,44 @@
       }
     }
     async function locations(){
-      await authorizeResearchExport(snapshot,false,"models");
+      await authorizeResearchExport(snapshot,false,page);
       const {data,error,count}=await state.db.from("analytics_v1_binary_location_matrix")
         .select(win.NXTJaccard.fields,{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
       await authorize();
       if(error||!data||count!==snapshot.persons.length||data.length!==count)throw Error("Ortsmatrix nicht vollständig verfügbar. Daten aktualisieren.");
       return data;
     }
+    return {authorize,locations,snapshot};
+  }
+  function attachLab(host){
+    if(state.role!=="admin"){
+      host.insertAdjacentHTML("afterbegin",'<p class="v2-note">Die Jaccard-Modelle erfordern den geschützten Zugriff auf die V1-Ortsmatrix. Nur aktive Administratorkonten können sie ausführen.</p>');
+      return;
+    }
+    const {snapshot,authorize,locations}=modelAccess("models");
     state.lab??=win.NXTERGMLab.createSession();
+    if(state.nextModel)state.lab.focusModel(state.nextModel);
+    state.nextModel=null;
     state.lab.mount(host,snapshot,authorize,locations,state.mode);
   }
   function renderResults(){
     const host=doc.getElementById("v2-results");if(!host||!state.data)return;
     renderContext();
-    const err=state.mode==="explore"&&!["models","quality"].includes(currentPage()[0])?getError():"";
+    const err=state.mode==="explore"&&!["models","quality","hypotheses"].includes(currentPage()[0])?getError():"";
     if(err){host.innerHTML=`<div class="panel v2-panel v2-status" role="alert"><h2>Filter prüfen</h2><p>${esc(err)}</p></div>`;return;}
     try{
       const p=currentPage();
+      if(p[0]==="hypotheses"){
+        const admin=state.role==="admin";
+        state.hypotheses??={};
+        const access=admin?modelAccess("hypotheses"):null;
+        win.NXTHypothesisUI.mount(host,state.hypotheses,{
+          admin,load:async()=>win.NXTERGMLab.prepareInput(access.snapshot,await access.locations()),
+          session:h=>state.lab?.resultsFor(h),authorize:access?.authorize,
+          focus:id=>{state.nextModel=id;win.location.hash="models";}
+        });
+        return;
+      }
       if(p[0]==="quality"){
         if(!win.NXTAnalyticsQuality?.mount||!win.NXTAnalyticsModels)throw Error("Quality module missing");
         win.NXTAnalyticsQuality.mount(host,state.data,engine,win.NXTAnalyticsModels,authorizeResearchExport,state.mode);
@@ -396,13 +412,17 @@
       }else if(p[0]==="spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSpatial?.mount)throw Error("Spatial analytics module missing");
         win.NXTAnalyticsSpatial.mount(host,a,state.data,win.NXTCampusData,state.spatialPrefs);
-      }else if(["socio-spatial","hypotheses"].includes(p[0])&&cohortAllowed(a)){
+      }else if(p[0]==="socio-spatial"&&cohortAllowed(a)){
         if(!win.NXTAnalyticsSocio?.mount)throw Error("Socio-spatial analytics module missing");
         win.NXTAnalyticsSocio.mount(host,a,state.data,p[0],state.socioPrefs);
       }else if(p[0]==="models"){
         if(!win.NXTAnalyticsModels?.mount)throw Error("Statistical model module missing");
-        win.NXTAnalyticsModels.mount(host,state.data,engine,state.modelPrefs,state.mode);
-        host.insertAdjacentHTML("afterbegin",win.NXTAnalyticsScience.statusHtml(state.data,engine,win.NXTAnalyticsSocio));
+        const keepOpen=host.querySelector(".hp-archive")?.open;
+        host.innerHTML='<details class="panel hp-archive"><summary>Ergänzende Analysen · Distanzen, Wege, Cluster und frühere Importe</summary><p>Dieser Bereich verwendet das frühere Distanz- und Wegekonzept. Die dortigen H-Kürzel und Freigaben gelten nur für diesen Altbestand. Die aktuelle Hypothesenprüfung nutzt Jaccard A.</p><div data-legacy-models></div></details>';
+        if(keepOpen)host.querySelector(".hp-archive").open=true;
+        const legacy=host.querySelector("[data-legacy-models]");
+        win.NXTAnalyticsModels.mount(legacy,state.data,engine,state.modelPrefs,state.mode);
+        legacy.insertAdjacentHTML("afterbegin",win.NXTAnalyticsScience.statusHtml(state.data,engine,win.NXTAnalyticsSocio));
         if(win.NXTERGMLab&&win.NXTJaccard&&win.NXTRuntime&&win.NXTERGM)attachLab(host);
       }else if(!["overview","social","spatial","socio-spatial","hypotheses","models"].includes(p[0])){
         host.innerHTML=`<section class="panel v2-panel"><div class="eyebrow">${p[1]} | In Vorbereitung</div><h2>${esc(p[2])}</h2><p class="v2-panel-desc">Navigation und globale Filter sind eingerichtet. Die fachliche Detailansicht folgt im zugehörigen Arbeitspaket; es werden keine vorgetäuschten Ergebnisse angezeigt.</p>${cohortAllowed(a)?`<p class="v2-note">Aktiver Analysekontext: ${num(a.population.persons)} Personen · ${num(a.population.eligiblePairs)} zulässige Paare. Die Auswahl bleibt beim Wechsel der Analysebereiche erhalten.</p>`:suppressNote()}<div class="v2-plans">${plan[p[0]].map(([label,desc])=>`<article class="v2-plan"><h3>${esc(label)}</h3><p>${esc(desc)}</p></article>`).join("")}</div><p class="v2-footer"><a class="text-link" href="#overview">Zur funktionsfähigen Executive Overview</a></p></section>`;
@@ -479,6 +499,6 @@
   });
   doc.addEventListener("click",e=>{root.querySelectorAll("details.v2-multi[open]").forEach(d=>{if(!d.contains(e.target))d.open=false;});});
   doc.addEventListener("keydown",e=>{if(e.key==="Escape"){const d=doc.activeElement?.closest("details.v2-multi[open]");if(d){d.open=false;d.querySelector("summary")?.focus();}}});
-  win.addEventListener("hashchange",()=>{if(!state.data)return;renderPageHead();renderResults();doc.getElementById("v2-main-content")?.focus({preventScroll:true});win.scrollTo(0,0);});
+  win.addEventListener("hashchange",()=>{if(!state.data)return;renderPageHead();renderControls();renderResults();doc.getElementById("v2-main-content")?.focus({preventScroll:true});win.scrollTo(0,0);});
   boot();
 })(window,document);
