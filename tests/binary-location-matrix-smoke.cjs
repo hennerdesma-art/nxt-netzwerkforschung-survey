@@ -79,6 +79,6 @@ assert.equal(blob.type,'application/vnd.openxmlformats-officedocument.spreadshee
 const app=fs.readFileSync(path.resolve(__dirname,'../js/app.js'),'utf8');
 assert.match(app,/data-action="export-binary-matrix" data-format="xlsx"/);
 assert.match(app,/data-action="export-binary-matrix" data-format="csv"/);
-assert.match(app,/from\('analytics_v1_binary_location_matrix'\)/);
+assert.match(app,/from\('analytics_v1_site_inputs'\)/);
 assert.ok(app.indexOf('id="location-matrix-title"')<app.indexOf('id="binary-location-matrix-title"'));
 console.log('Binary matrix: '+result.header.length+' columns, unique ordered people, floor aggregation, C5 sites, NA and typed Excel/CSV passed.');
