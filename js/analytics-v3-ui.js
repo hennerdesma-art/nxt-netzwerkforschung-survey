@@ -354,11 +354,11 @@
     }
     async function locations(){
       await authorizeResearchExport(snapshot,false,page);
-      const {data,error,count}=await state.db.from("analytics_v1_binary_location_matrix")
-        .select(win.NXTJaccard.fields,{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
+      const {data,error,count}=await state.db.from("analytics_v1_site_inputs")
+        .select(win.NXTJaccard.fields+",site_sources",{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
       await authorize();
       if(error||!data||count!==snapshot.persons.length||data.length!==count)throw Error("Ortsmatrix nicht vollständig verfügbar. Daten aktualisieren.");
-      return data;
+      return win.NXTBinaryLocationMatrix.normalize(data);
     }
     return {authorize,locations,snapshot};
   }

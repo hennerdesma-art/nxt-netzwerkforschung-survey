@@ -11,7 +11,7 @@
   const fingerprint=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('');
   const method=`<details class="er-info"><summary>Datengrundlage und Modellannahmen</summary>
     <p>Alle sechs Modelle verwenden dieselben Personen mit Angaben zu Fach, Gruppe, Präsenz und Bürogebäude. Globale Filter ändern diese Stichprobe nicht. Für M01–M06 gilt mindestens eine B1-Nennung und ein ungerundetes B3-Mittel ab 3. Eine einzelne gültige Angabe genügt. Ohne B3 bleibt eine genannte Beziehung unbekannt (NA). Selbstbeziehungen sind ausgeschlossen.</p>
-    <p>Jaccard A berücksichtigt das Büro, weitere Gebäudeetagen, eigenständige Orte und Ankunftsorte. Von den beidseitig bekannten Orten zählen gemeinsame Nennungen im Verhältnis zu allen Nennungen des Paares. Der Wert misst mögliche räumliche Überschneidungen. Der Zeitpunkt eines Aufenthalts ist unbekannt.</p>
+    <p>Jaccard A umfasst das Büro, alle fünf C2-Raumarten, C5-Ankunftsorte, C6-Räume und Campusorte aus C7. Jede Gebäudeetage oder eigenständige Ortskategorie zählt einmal. Von den beidseitig bekannten Orten zählen gemeinsame Nennungen im Verhältnis zu allen Nennungen des Paares. Der Wert misst mögliche räumliche Überschneidungen. Der Zeitpunkt eines Aufenthalts ist unbekannt.</p>
     <p>F = unterschiedliches Fach (1), G = gleiche Mitarbeitergruppe (1), P = gemeinsame Präsenztage (0–5), B = gleiches Bürogebäude (1), J = Jaccard A (0–1), L = beide bereits vor Gründung der NXT an der Hochschule (A6), JF = J × F. Die Fachzuordnung folgt den hinterlegten Fachschlüsseln. GWDegree berücksichtigt Gradunterschiede, GWESP den Zusammenhang mit gemeinsamen Kontakten.</p>
     <p>H01a erwartet einen positiven Zusammenhang. H01b prüft in M05 einen Zusammenhang in beide Richtungen. H02 bezieht sich auf den Interaktionsterm in M06; ein positiver Jaccard-Haupteffekt wird dafür nicht vorausgesetzt. M07 untersucht Häufigkeit und M08 die Austauschform explorativ.</p>
     <p>Wald-Tests, zweiseitig, α = 0,05, 95-%-Konfidenzintervalle. Die Ergebnisse sind vorläufig. Konvergenz, Modellgüte und Sensitivität müssen vor der Interpretation beurteilt werden.</p></details>`;
@@ -146,7 +146,15 @@
     return '\ufeff'+lines.map(row=>row.map(x=>typeof x==='number'?String(x).replace('.',','):x??'').join(';')).join('\r\n');
   }
   async function prepareInput(ctx,records){
-    const d=J.create(records,ctx.persons),s=root.NXTB3.prepare(J,d,ctx);
+    const d=J.create(records,ctx.persons);
+    const open=records.flatMap(root.NXTBinaryLocationMatrix.evidence).filter(row=>!row[3]);
+    // Use the same corrected C2 floors for the narrower team sensitivity measure.
+    const places=ctx.places.filter(p=>p.source_question!=='C2').concat(records.flatMap(r=>
+      r.visits.filter(v=>v.source==='C2').map(v=>({person_code:r.person_code,source_question:'C2',
+        category:v.category,building:v.b,floor:v.key?.split(' ')[1],reviewed:true}))));
+    const s=root.NXTB3.prepare(J,d,{...ctx,places});
+    s.openLocations=open.length;
+    s.affectedPersons=new Set(open.map(row=>row[0])).size;
     return {s,h:await fingerprint([lib.version,d.eligible,s.data])};
   }
   function createSession(){
@@ -249,7 +257,8 @@
         <p>Mindestens eine Nennung und im Mittel mehrmals monatlich oder häufiger. Eine fehlende Häufigkeit bleibt unbekannt.</p>
         ${mode==='standard'?'':'<p class="er-alert">Die aktuelle Filterauswahl hat keinen Einfluss auf die feste Modellpopulation.</p>'}
         ${dataset?`<div class="er-stats">${stats.map(([v,k])=>`<div><strong>${v}</strong><span>${k}</span></div>`).join('')}</div>
-          <p>B1 insgesamt ${dataset.b1} · Dichte ${fmt(100*dataset.edges/dataset.observed,2)} % der beobachteten Paare · Ø Jaccard A ${fmt(dataset.meanJ)}. Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>`:''}
+          <p>B1 insgesamt ${dataset.b1} · Dichte ${fmt(100*dataset.edges/dataset.observed,2)} % der beobachteten Paare · Ø Jaccard A ${fmt(dataset.meanJ)}. Je Modellpaar sind mindestens ${dataset.minKnown} von ${dataset.sites} Orten beidseitig bekannt. Datenstand ${hash.slice(0,12)}.</p>
+          ${dataset.openLocations?'<p class="er-alert">Vorläufig · '+dataset.openLocations+' offene Ortsangaben bei '+dataset.affectedPersons+' Personen. Details im V1-Export unter „Prüfbedarf“. Nach Klärung die räumlichen Modelle neu berechnen.</p>':''}`:''}
         <a class="text-link" href="#hypotheses">Zur Hypothesenanalyse mit diesen Ergebnissen →</a>
         ${overview(locked)}
         <h3>ERGM in R · Referenzmodelle und Diagnostik</h3>
@@ -340,7 +349,7 @@
           for(const id of queue)formulas[id]=model(id).formula;
         }
         if(excel){
-          let data={...snapshot(),locations:{meanJ:dataset.meanJ,sites:dataset.sites,minKnown:dataset.minKnown}};
+          let data={...snapshot(),locations:{open:dataset.openLocations,affected:dataset.affectedPersons,meanJ:dataset.meanJ,sites:dataset.sites,minKnown:dataset.minKnown}};
           if(file){
             if(file.size>8*1024*1024)throw Error('Das Protokoll ist größer als 8 MB.');
             try{data=book.validate(JSON.parse(await file.text()));}

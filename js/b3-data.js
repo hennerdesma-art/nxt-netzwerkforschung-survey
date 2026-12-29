@@ -32,7 +32,7 @@
       const b=bld(p.building),office=map.get(id);
       if(!/^(?:[0-9]+|D)$/.test(b)){unresolved++;continue;}
       let f=p.floor;
-      if(!f&&b===bld(office.building)){f=office.floor;imputed++;}
+      if(!f&&!p.reviewed&&b===bld(office.building)){f=office.floor;imputed++;}
       if(f)set.add(site(b,f));
       else{unresolved++;unknown.get(id).add(b);}
     }

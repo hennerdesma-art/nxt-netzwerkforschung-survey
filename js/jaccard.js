@@ -45,7 +45,7 @@
       tab('Bekannte Orte','known'),tab('Schnittmenge','overlap'),tab('Vereinigungsmenge','union'),
       {name:'Methode',headers:['Merkmal','Definition'],widths:[32,85],rows:[
         ['Stand (UTC)',new Date().toISOString()],['Personen',d.ids.length],['Modellpopulation',d.eligible.length],
-        ['Kategorien',d.categories.length],['Variante A','Büro, C2, C7 und C5 nach den Regeln der binären Personen-Orte-Matrix.'],
+        ['Kategorien',d.categories.length],['Variante A','Büro, C2 einschließlich Sanitär und Sekretariat, C5, C6 und C7. Jede Gebäudeetage oder eigenständige Ortskategorie zählt pro Person einmal. C8 erfasst Gesprächsorte separat.'],
         ['Jaccard A','Gemeinsam genannte Orte geteilt durch alle von mindestens einer Person genannten Orte. Nur beidseitig bekannte Kategorien zählen.'],
         ['NA','Bei leerer Vereinigungsmenge ist der Index undefiniert. Fehlende Angaben zählen nicht als 0.'],
         ['Diagonale','Selbstähnlichkeit 1 bei mindestens einer Nennung. Im Netzwerkmodell sind Selbstbeziehungen ausgeschlossen.'],

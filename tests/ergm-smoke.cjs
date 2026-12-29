@@ -69,3 +69,30 @@ assert.throws(()=>m.inputs({...fake,J:fake.Y}));
 const team=b3.teamMatrix(['x','y'],[{person_code:'x',building:'D',floor:'EG'},{person_code:'y',building:'D',floor:'UG1'}],
   [{person_code:'x',question_key:'C5_Ankunft'},{person_code:'x',category:'Sanitaer',building:'16',floor:'OG1'}]);
 assert.equal(team.matrix[0][1],.5);
+
+{
+  const B=require('../js/binary-location-matrix.js'),L=require('../js/location-matrix.js');
+  const r={...Object.fromEntries(L.keys.split(',').map(k=>[k,''])),person_code:'P01',office_building:'21',office_floor:'EG',
+    arrival_known:true,arrival_codes:['10'],aula:'Nein',community_center:'Nein',
+    answer_flags:{C2_Drucker:false,C2_Kueche:false,C2_Meeting:false,C7_Aula:false,C7_RZ:false,C7_Mensa:false,
+      C7_Lernzentrum:false,C7_Sonstige:false,C7_Sonstige2:false}};
+  const base=[r,{...r,person_code:'P02'}];
+  const visit=(question_key,building,floor,category)=>({person_code:'P01',question_key,category,
+    occurrence:1,building,floor,source_question:question_key.slice(0,2)});
+  const v=[visit('C6_Raum_1','16','OG1'),visit('C6_Raum_2','16','OG1'),visit('C2_Sekretariat','16','OG1','Sekretariat'),
+    visit('C2_Sanitaer','21','OG2','Sanitaer'),visit('C6_Raum_3','17',null),visit('C6_Raum_4','anderes Gebäude',null),
+    visit('C6_Raum_5','16','UG'),visit('C8_Mensa','11','EG')];
+  const enriched=B.enrich(base,v),profile=L.create(enriched),bin=B.create(enriched),d=j.create(enriched,base);
+  const cell=k=>bin.rows[0][bin.header.indexOf(k)];
+  assert.deepEqual(['16 OG1','21 OG1','16 UG1','17 EG','11 EG'].map(cell),[1,1,1,'NA',0]);
+  assert.match(profile.rows[0].at(-2),/17 Etage offen/);
+  assert.match(profile.rows[0].at(-2),/Gebäude offen/);
+  assert.deepEqual(profile.rows[0].at(-1).split(', '),bin.header.filter((_,i)=>bin.rows[0][i]===1));
+  assert.equal(d.grid[0][1].value,2/5);
+  const missingFloor=B.enrich(base,[visit('C2_Sanitaer','21',null,'Sanitaer'),visit('C6_Raum_1','21',null)]);
+  assert.equal(missingFloor[0].visits[0].key,'21 OG1');
+  assert.equal(missingFloor[0].visits[1].key,null);
+  assert.throws(()=>B.enrich(base,[]));
+  assert.throws(()=>B.enrich(base,[...v,v[0]]));
+  assert.throws(()=>B.enrich(base,[{...v[0],person_code:'P03'}]));
+}

@@ -759,12 +759,13 @@
       `<div class="export-grid"><div><section class="export-feature"><div class="feature-icon">${icon('download',27)}</div><div><span class="eyebrow">Wissenschaftlicher Export</span><h2>Ein Download. Alle Daten.</h2><p>Der Excel-Export enth\u00e4lt Personen, die Originalantworten, r\u00e4umliche Informationen und gerichtete Netzwerkbeziehungen in getrennten Tabellenbl\u00e4ttern.</p><button class="btn btn-primary" data-action="export-xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx) herunterladen</button><div style="margin-top:16px"><button type="button" class="btn btn-light" data-action="export-pseudonymised" ${canExport?'':'disabled'}>${icon('download')} Pseudonymisierter Interviewdatenabzug (.json)</button><p class="small" style="margin-top:8px">Originale strukturierte Antworten und gerichtete Nennungen; Freitexte, Namen, exakte Zeitangaben und Raumbezeichnungen werden entfernt oder kodiert. Kein anonymisierter Veröffentlichungsdatensatz.</p></div>${!canExport?'<p style="margin-top:10px">Export nur mit Administrator-Rechten verf\u00fcgbar.</p>':''}</div></section><section class="export-feature" style="margin-top:20px" aria-labelledby="location-matrix-title">
         <div class="feature-icon">${icon('file',27)}</div>
         <div><h2 id="location-matrix-title">Gebäude- und Treffpunktmatrix</h2>
-          <p>Büro, Treffpunkte (C2) und Campusorte (C7) in 21 Spalten. Jede Person erscheint einmal.</p>
+          <p>Pro Person werden Büro, öffentliche Räume (C2), Ankunft (C5), NXT-Räume (C6) und Campusorte (C7) zusammengeführt. Jede Etage zählt pro Gebäude einmal.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px">
             <button type="button" class="btn btn-primary" data-action="export-matrix" data-format="xlsx" ${canExport?'':'disabled'}>${icon('download')} Excel (.xlsx)</button>
             <button type="button" class="btn btn-light" data-action="export-matrix" data-format="tsv" ${canExport?'':'disabled'}>${icon('download')} TSV (.tsv)</button>
+            <button type="button" class="btn btn-light" data-action="export-matrix" data-format="html" ${canExport?'':'disabled'}>${icon('download')} Ortsprüfung (.html)</button>
           </div>
-          <p style="margin:12px 0 0">Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.</p>
+          <p style="margin:12px 0 0">In der Ortsprüfung lassen sich Quellen anzeigen und offene Angaben lokal prüfen. Änderungen dort werden nicht automatisch in die Interviews übernommen. Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.</p>
         </div>
       </section><section class="export-feature" style="margin-top:20px" aria-labelledby="binary-location-matrix-title">
         <div class="feature-icon">${icon('file',27)}</div>
@@ -1230,7 +1231,7 @@
     finally{state.busy=false;}
   }
   async function exportLocationMatrix(format,button,binary=false,jaccard=false){
-    if(state.busy||!state.user?.id||state.member?.role!=='admin'||!(binary?['xlsx','csv']:['xlsx','tsv']).includes(format))return;
+    if(state.busy||!state.user?.id||state.member?.role!=='admin'||!(binary?['xlsx','csv']:['xlsx','tsv','html']).includes(format))return;
     if(format==='xlsx'&&!window.NXTSocialWorkbook){toast('Die Excel-Bibliothek ist nicht verfügbar.','error');return;}
     const matrix=jaccard?window.NXTJaccard:binary?window.NXTBinaryLocationMatrix:window.NXTLocationMatrix;
     if(!matrix||!window.NXTLocationMatrix){toast('Matrixexport fehlgeschlagen. Berechtigung und Datenstand prüfen.','error');return;}
@@ -1255,15 +1256,14 @@
     button.disabled=true;button.setAttribute('aria-busy','true');
     try{
       await checkAccess();
-      const records=jaccard
-        ?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(matrix.fields,{count:'exact'}).order('person_code'))
-        :binary?await pages(()=>db.from('analytics_v1_binary_location_matrix').select(window.NXTLocationMatrix.keys+','+matrix.extraKeys,{count:'exact'}).order('person_code'))
-        :await pages(()=>db.from('analytics_v1_location_matrix').select(matrix.keys,{count:'exact'}).order('person_code'));
+      const B=window.NXTBinaryLocationMatrix;
+      const fields=(jaccard?matrix.fields:window.NXTLocationMatrix.keys+','+B.extraKeys)+',site_sources';
+      const records=B.normalize(await pages(()=>db.from('analytics_v1_site_inputs').select(fields,{count:'exact'}).order('person_code')));
       const result=jaccard?matrix.create(records,await pages(()=>db.from('analytics_v3_persons')
         .select(matrix.attributes,{count:'exact'}).order('person_code'))):matrix.create(records);
       const filename=(jaccard?'NXT_Jaccard_A_':binary?'NXT_Binaere_Personen_Orte_Matrix_':'NXT_Gebaeude_und_Treffpunktmatrix_')+new Date().toISOString().slice(0,10)+'.'+format;
       await checkAccess();
-      const blob=format==='xlsx'?matrix.excel(window.NXTSocialWorkbook,result):
+      const blob=format==='html'?matrix.review(records):format==='xlsx'?matrix.excel(window.NXTSocialWorkbook,result):
         binary?new Blob([matrix.csv(result)],{type:'text/csv;charset=utf-8'}):
         new Blob([matrix.tsv(result)],{type:'text/tab-separated-values;charset=utf-8'});
       const url=URL.createObjectURL(blob);
