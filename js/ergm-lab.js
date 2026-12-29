@@ -183,13 +183,14 @@
     async function estimate(id,formula,seed,key){
       begin(id,formula,seed,key);
       let timer;
-      const limit=Math.min(120000,360000-(Date.now()-started));
-      if(limit<1){finish('timeout','Gesamtlimit');throw Error('Gesamtlimit von sechs Minuten erreicht.');}
+      // Actual 36-person MCMLE runs may take several minutes; cap each attempt
+      // independently so one slow fit cannot exhaust a whole series.
+      const limit=600000;
       try{
         runtime??=root.NXTRuntime.create(setPhase);
         const answer=await Promise.race([runtime.run(lib.inputs(dataset.data)+'\n'+lib.script(formula,seed)),
           new Promise((_,reject)=>{timer=setTimeout(()=>{
-            const message='Zeitlimit erreicht. R wurde beendet. Bisherige Ergebnisse bleiben verfügbar.';
+            const message='Zeitlimit von 10 Minuten für diesen Modelllauf erreicht. R wurde beendet. Bisherige Ergebnisse bleiben verfügbar.';
             const previous=runtime;runtime=null;reject(Error(message));previous?.close(message);
           },limit);})]);
         return answer;
@@ -266,7 +267,7 @@
         <a class="text-link" href="#hypotheses">Zur Hypothesenanalyse mit diesen Ergebnissen →</a>
         ${overview(locked)}
         <h3>ERGM in R · Referenzmodelle und Diagnostik</h3>
-        <p>Für die geplanten Strukturmodelle separat starten. WebR lädt beim ersten Mal Statistikpakete. Zeitlimit inklusive Laden je Lauf 2 Minuten, pro Serie 6 Minuten. Die Vergleichsrechnung bleibt erhalten.</p>
+        <p>Für die geplanten Strukturmodelle separat starten. WebR lädt beim ersten Mal Statistikpakete. Jeder R-Lauf hat ein eigenes Zeitlimit von 10 Minuten einschließlich Laden. Komplexe Modelle können mehrere Minuten dauern. Bei einem Modellzeitlimit wird die Serie mit dem nächsten Modell fortgesetzt. Die Vergleichsrechnung und bereits berechnete Ergebnisse bleiben erhalten.</p>
         <div class="er-space"><div role="group" aria-label="Modellbibliothek" class="er-library">
         ${lib.models.map(o=>`<button type="button" data-er="select" data-id="${o.id}" aria-pressed="${o.id===active}">
           <strong>${o.id}</strong><span>${esc(o.name)}<small>${o.id===job?'Berechnung läuft':errors[o.id]?'Schätzung prüfen':runs[o.id]?'Berechnet':o.tag}</small></span></button>`).join('')}</div>
@@ -397,6 +398,7 @@
               if(ticket!==epoch)return;
               entries[p.key]={...entries[p.key],status:'error',error:String(e?.message||e).slice(0,2000),time:new Date().toISOString()};
               finish(/Zeitlimit|Gesamtlimit/.test(e.message)?'timeout':'error',String(e.message).slice(0,2000));
+              if(/Zeitlimit von 10 Minuten/.test(e.message)&&phase.startsWith('Modell wird')){runtime?.close();runtime=null;continue;}
               if(/Zeitlimit|Gesamtlimit/.test(e.message)||!phase.startsWith('Modell wird')||/membership|export|access|context|session/i.test(e.message)){
                 runtime?.close();runtime=null;throw e;
               }
@@ -421,6 +423,7 @@
             if(ticket!==epoch)return;
             errors[id]=failure(e);errorDetails[id]=String(e?.message||e).slice(0,2000);
             finish(/Zeitlimit|Gesamtlimit/.test(e.message)?'timeout':'error',String(e.message).slice(0,2000));
+              if(/Zeitlimit von 10 Minuten/.test(e.message)&&phase.startsWith('Modell wird')){runtime?.close();runtime=null;continue;}
               if(/Zeitlimit|Gesamtlimit/.test(e.message)||!phase.startsWith('Modell wird')||/membership|export|access|context|session/i.test(e.message)){
               runtime?.close();runtime=null;throw e;
             }

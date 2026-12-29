@@ -108,3 +108,9 @@ assert.equal(team.matrix[0][1],.5);
   assert.throws(()=>B.enrich(base,[...v,v[0]]));
   assert.throws(()=>B.enrich(base,[{...v[0],person_code:'P03'}]));
 }
+
+// Independent R limits accommodate genuine MCMLE computation on 36 nodes.
+const labSource=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../js/ergm-lab.js'),'utf8');
+assert.match(labSource,/const limit=600000/);
+assert.doesNotMatch(labSource,/360000-\(Date.now\(\)-started\)/);
+assert.match(labSource,/Zeitlimit von 10 Minuten/);

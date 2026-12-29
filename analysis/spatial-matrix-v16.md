@@ -34,3 +34,7 @@ In der Sensitivitätsvariante werden ausschließlich die pauschalen C6-Etagen al
 Der Versions- und Daten-Fingerabdruck ändert sich. Ältere Modellprotokolle dürfen daher nicht als aktuelle Ergebnisse verwendet werden. M01–M06 sind mit der aktualisierten Datenmatrix und bei Strukturmodellen mit zwei Seeds zu schätzen. Schätzfehler, konstante Ketten, unzureichende effektive Stichprobengröße, unplausible simulierte Netzwerkkennzahlen oder instabile Wiederholungsläufe sind zu dokumentieren. M07 ist wegen festgehaltenen beobachteten Paaren und ungeklärter Austauschbarkeit eine ergänzende Rangdiagnostik, M08 ein explorativer deskriptiver Vergleich. Statistische Aussagen unterliegen einer gesonderten wissenschaftlichen Prüfung.
 
 Keine personenbezogenen Daten oder Modellresultate werden im Repository gespeichert.
+
+## Laufzeit
+
+Je R-Modell stehen einschließlich Laden bis zu zehn Minuten zur Verfügung. Ein Modellzeitlimit beendet nur den betroffenen Lauf, sofern die R-Umgebung bereits geladen war. Die übrigen Modelle der Serie werden weiter geprüft. Die Anzeige bleibt abbrechbar.
