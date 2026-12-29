@@ -97,7 +97,7 @@
         ${unique.flatMap(x=>x.warnings.map(w=>'<p>'+x.id+' · '+esc(w)+'</p>')).join('')}
         <p>Die Kettenprüfung verlangt Streuung und mindestens 128 effektive Ziehungen je Term. Kontrolliert zusätzlich die Kettenverläufe, alternative Zufallsstarts und weitere Netzwerkmerkmale. Eine erfolgreiche Schätzung allein reicht für die Freigabe nicht aus.</p></details>`:''}
       ${sens?`<details><summary>Robustheit · M05 im einfachen Logit</summary>
-      ${table('Jaccard-Koeffizient ohne Strukturterme',['Variante','Paare','β J'],[['Beobachtete Paare',d.comparisonRun.rows.find(r=>r.id==='M05')?.base],['Unbekannte als 0',sens.missing0],['Unbekannte als 1',sens.missing1],['Ohne Präsenz',sens.withoutPresence],['Alternatives Etagenmaß',sens.team]].map(([k,v])=>[k,f(v?.pairs,0),f(v?.beta?.J)]))}
+      ${table('Jaccard-Koeffizient ohne Strukturterme',['Variante','Paare','β J'],[['Beobachtete Paare',d.comparisonRun.rows.find(r=>r.id==='M05')?.base],['Unbekannte als 0',sens.missing0],['Unbekannte als 1',sens.missing1],['Ohne Präsenz',sens.withoutPresence],['Alternatives Etagenmaß',sens.team],['Ohne pauschale C6-Etagen',sens.strict]].map(([k,v])=>[k,f(v?.pairs,0),f(v?.beta?.J)]))}
       <p>Ungeklärte Angaben im Etagenmodell: ${f(d.comparisonRun.unresolved,0)}. Diese Vergleiche sind explorativ. Ein eigener ERGM-Robustheitslauf steht separat aus.</p></details>`:''}`;
   }
   function brief(a,m){

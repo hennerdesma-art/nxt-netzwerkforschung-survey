@@ -224,6 +224,11 @@
       const controls=['one','F','G','P','B','J','L'];
       for(const v of [0,1])extra.sensitivity['missing'+v]=safe(()=>logit(ctx.pairs.map(p=>({...p,Y:p.Y??v})),controls));
       extra.sensitivity.withoutPresence=safe(()=>logit(observed,controls.filter(k=>k!=='P')));
+      if(data.strict)extra.sensitivity.strict=safe(()=>{
+        const strict=observed.map(p=>({...p,J:data.strict[p.i][p.j]}));
+        if(strict.some(p=>!Number.isFinite(p.J)))throw Error('Jaccard ohne C6-Annahmen undefiniert.');
+        return logit(strict,controls);
+      });
       if(data.alt)extra.sensitivity.team=safe(()=>{
         const alt=observed.map(p=>({...p,J:data.alt[p.i][p.j]}));
         if(alt.some(p=>!Number.isFinite(p.J)))throw Error('Etagenüberschneidung undefiniert.');

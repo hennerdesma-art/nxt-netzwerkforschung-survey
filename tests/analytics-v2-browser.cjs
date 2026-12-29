@@ -43,7 +43,7 @@ function mockSupabase(){
   tables.analytics_v3_pairs=pairs.map(p=>({...p,person_a_id:p.person_a_code,person_b_id:p.person_b_code}));
   tables.analytics_v3_presence=[];
   tables.analytics_v3_places=tables.analytics_v2_places.map(p=>({...p,person_id:p.person_code,room:null,place_key:"L0001"}));
-  tables.analytics_v1_site_inputs=tables.analytics_v1_binary_location_matrix.map((r,i)=>({...r,
+  tables.analytics_v1_sites_16=tables.analytics_v1_binary_location_matrix.map((r,i)=>({...r,
     site_sources:{direct:false,extra:null,visits:[
       {source_question:'C2',category:'Drucker',question_key:'C2_Drucker',occurrence:1,building:'16',floor:'EG'},
       ...['16','21'].map((building,j)=>({source_question:'C2',category:'Meeting',question_key:'C2_Meeting',occurrence:j+1,building,floor:j?'OG1':'EG'})),

@@ -354,7 +354,7 @@
     }
     async function locations(){
       await authorizeResearchExport(snapshot,false,page);
-      const {data,error,count}=await state.db.from("analytics_v1_site_inputs")
+      const {data,error,count}=await state.db.from("analytics_v1_sites_16")
         .select(win.NXTJaccard.fields+",site_sources",{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
       await authorize();
       if(error||!data||count!==snapshot.persons.length||data.length!==count)throw Error("Ortsmatrix nicht vollständig verfügbar. Daten aktualisieren.");

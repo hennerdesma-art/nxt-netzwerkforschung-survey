@@ -49,7 +49,7 @@
       return [...row,...binary.visitSummary(record),all.get(record.person_code)];
     }).sort((a,b)=>a[0].localeCompare(b[0],'de',{numeric:true}));
     const sources=records.flatMap(binary.evidence);
-    return {sources,header:[...columns.map(([,label])=>label),'C2 Sanitär','C2 Dekanat / Sekretariat / Postraum','C6 NXT-Räume (Etagen)','C5 Ankunft','Prüfbedarf','Alle genutzten Orte'],rows};
+    return {sources,omissions:records.flatMap(r=>(r.omissions||[]).map(v=>[r.person_code,...v])),header:[...columns.map(([,label])=>label),'C2 Sanitär','C2 Dekanat / Sekretariat / Postraum','C6 NXT-Räume (Etagen)','C5 Ankunft','Prüfbedarf','Alle genutzten Orte'],rows};
   }
   function tsv({header,rows}){
     function field(x){
@@ -58,13 +58,13 @@
     }
     return '\uFEFF'+[header,...rows].map(row=>row.map(field).join('\t')).join('\r\n')+'\r\n';
   }
-  function excel(writeWorkbook,{header,rows,sources}){
+  function excel(writeWorkbook,{header,rows,sources,omissions}){
     // Retain room identifiers as text and use the shared local XLSX writer
     // for filtering, wrapping and a frozen header and first column.
     const widths=header.map((h,i)=>Math.min(46,Math.max(16,h.length+6,...rows.map(r=>r[i].length+3))));
     const sourceTab={name:'Quellennachweis',headers:['Personen-ID','Quelle','Angabe','Ort','Zuordnung','Gebäude'],rows:sources,widths:[16,12,37,35,33,16]};
     return writeWorkbook([{name:'Gebäude und Treffpunkte',headers:header,rows,widths},sourceTab,
-      {...sourceTab,name:'Prüfbedarf',rows:sources.filter(row=>!row[3])}]);
+      {...sourceTab,name:'Prüfbedarf',rows:sources.filter(row=>!row[3])},...(omissions?.length?[{name:'Ausgenommene Angaben',headers:['Personen-ID','Quelle','Angabe','Begründung'],rows:omissions,widths:[17,16,35,48]}]:[])]);
   }
   // Self-contained admin download. Only pseudonymous site codes leave the page.
   function reviewPage(data){
