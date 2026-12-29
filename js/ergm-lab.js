@@ -115,9 +115,9 @@
         <div class="er-scroll"><table><thead><tr><th>B4</th><th>Paare</th><th>Ø Jaccard A</th></tr></thead><tbody>${a.modes.map((x,i)=>`<tr><th>${['Spontan','Geplant','Beides','Ohne Angabe'][i]}</th><td>${x.n}</td><td>${x.mode&&x.n>=3?fmt(x.mean):'–'}</td></tr>`).join('')}</tbody></table></div>
         <p>Unter drei Paaren wird kein Mittelwert angezeigt. „Beides“ bleibt eine eigene Kategorie.</p></section>
         <section><h3>Robustheit · M05 ohne Strukturterme</h3>
-        <p>Jaccard-Koeffizient im einfachen Logit. Je Zeile ändert sich eine Annahme.</p>
+        <p>Jaccard-Koeffizient im einfachen Logit. Je Zeile ändert sich eine Annahme. Ohne pauschale C6-Etagen werden nur die angenommenen Ortswerte als unbekannt behandelt.</p>
         <div class="er-scroll"><table><thead><tr><th>Vergleich</th><th>β</th></tr></thead><tbody>
-        ${Object.entries({main:rows[4].base,...a.sensitivity}).map(([k,x])=>`<tr><th>${({main:'Beobachtete Paare',missing0:'Unbekannte alle 0',missing1:'Unbekannte alle 1',withoutPresence:'Ohne Präsenz',team:'Etagenmodell'})[k]}</th><td>${cell(x,'J')}</td></tr>`).join('')}</tbody></table></div>
+        ${Object.entries({main:rows[4].base,...a.sensitivity}).map(([k,x])=>`<tr><th>${({main:'Beobachtete Paare',missing0:'Unbekannte alle 0',missing1:'Unbekannte alle 1',withoutPresence:'Ohne Präsenz',team:'Etagenmodell',strict:'Ohne pauschale C6-Etagen'})[k]}</th><td>${cell(x,'J')}</td></tr>`).join('')}</tbody></table></div>
         ${Object.values(a.sensitivity).filter(x=>x.error).map(x=>'<p>'+esc(x.error)+'</p>').join('')}
         <p>${a.sensitivity.team?'Etagenmodell mit Büro, Küche, Drucker, Sanitär, Sekretariat und vier Campusorten. '+a.imputed+' Etagen ergänzt, '+a.unresolved+' Angaben ungeklärt.':'Etagenmodell ohne vollständige Ortsquelle nicht verfügbar.'}</p>
         </section></div>
@@ -153,6 +153,10 @@
       r.visits.filter(v=>v.source==='C2').map(v=>({person_code:r.person_code,source_question:'C2',
         category:v.category,building:v.b,floor:v.key?.split(' ')[1],reviewed:true}))));
     const s=root.NXTB3.prepare(J,d,{...ctx,places});
+    if(d.strict){
+      s.data.strict=J.prepare(d.strict,ctx.pairs).data.J;
+      s.assumedLocations=records.flatMap(r=>r.visits.filter(v=>v.assumed)).length;
+    }
     s.openLocations=open.length;
     s.affectedPersons=new Set(open.map(row=>row[0])).size;
     return {s,h:await fingerprint([lib.version,d.eligible,s.data])};
@@ -193,7 +197,7 @@
     }
     function compareLocal(data){
       return new Promise((resolve,reject)=>{
-        const worker=new Worker('../js/nxt-analysis.js?v=b314');
+        const worker=new Worker('../js/nxt-analysis.js?v=places16');
         const timer=setTimeout(()=>stopWorker?.('Zeitlimit für die Vergleichsrechnung erreicht.'),120000);
         function done(error,result){
           clearTimeout(timer);worker.terminate();stopWorker=null;

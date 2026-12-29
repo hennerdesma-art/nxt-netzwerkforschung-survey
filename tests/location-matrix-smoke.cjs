@@ -46,5 +46,5 @@ assert.equal(xlsx.type,'application/vnd.openxmlformats-officedocument.spreadshee
 const app=fs.readFileSync(path.resolve(__dirname,'../js/app.js'),'utf8');
 assert.match(app,/data-action="export-matrix" data-format="xlsx"/);
 assert.match(app,/data-action="export-matrix" data-format="tsv"/);
-assert.match(app,/from\('analytics_v1_site_inputs'\)/);
+assert.match(app,/from\('analytics_v1_sites_16'\)/);
 console.log('V1 location matrix: 27 columns, C7 flags, paired lists and triples, uniqueness, leading zeroes, TSV and XLSX passed.');

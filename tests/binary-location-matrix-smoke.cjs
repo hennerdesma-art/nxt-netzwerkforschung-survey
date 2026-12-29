@@ -79,6 +79,26 @@ assert.equal(blob.type,'application/vnd.openxmlformats-officedocument.spreadshee
 const app=fs.readFileSync(path.resolve(__dirname,'../js/app.js'),'utf8');
 assert.match(app,/data-action="export-binary-matrix" data-format="xlsx"/);
 assert.match(app,/data-action="export-binary-matrix" data-format="csv"/);
-assert.match(app,/from\('analytics_v1_site_inputs'\)/);
+assert.match(app,/from\('analytics_v1_sites_16'\)/);
 assert.ok(app.indexOf('id="location-matrix-title"')<app.indexOf('id="binary-location-matrix-title"'));
 console.log('Binary matrix: '+result.header.length+' columns, unique ordered people, floor aggregation, C5 sites, NA and typed Excel/CSV passed.');
+// v1.6 reviewed building-only C6, omitted C7/C5 and strict sensitivity.
+const visit=(source_question,question_key,building,floor,kind,category='NXT_Raum')=>({source_question,question_key,building,floor,kind,category,occurrence:1});
+const profile={...base,arrival_codes:['14'],arrival_known:true,answer_flags:{...allFlags,C2_Drucker:false,C2_Kueche:false,C2_Meeting:false},other_places:'Gebäude 21',other_buildings:'21',other_floors:'OG1',
+ site_sources:{direct:false,extra:'walk',visits:[
+ visit('C6','C6_Raum_1','21',null,'empty'),
+ visit('C6','C6_Raum_2','5',null,'empty'),
+ visit('C6','C6_Raum_3','11',null,'excluded'),
+ visit('C6','C6_Raum_4','21','EG','reported')
+ ]}};
+const cleaned=matrix.normalize([profile]),wide=matrix.create(cleaned),strict=matrix.create(matrix.conservative(cleaned));
+for(const k of ['21 EG','21 OG1','5 UG'])assert.equal(wide.rows[0][wide.header.indexOf(k)],1);
+assert.equal(strict.rows[0][strict.header.indexOf('21 EG')],1);
+for(const k of ['21 OG1','5 UG'])assert.equal(strict.rows[0][strict.header.indexOf(k)],'NA');
+assert.equal(wide.rows[0][wide.header.indexOf('Bushaltestelle Ost')],0);
+assert.ok(!wide.header.includes('5 UG1'));
+assert.equal(cleaned[0].omissions.length,3);
+assert.equal(wide.review.length,0);
+const stop=matrix.normalize([{...profile,site_sources:{...profile.site_sources,extra:'conflict'}}]);
+assert.deepEqual(stop[0].arrival_codes,['14']);
+console.log('Reviewed C6 floors, independent positive evidence, omitted locations and sensitivity passed.');

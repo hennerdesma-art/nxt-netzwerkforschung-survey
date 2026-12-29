@@ -1,7 +1,7 @@
 /* NXT · versioned model library. Only numeric matrices enter the isolated R worker. */
 (function(root){
   'use strict';
-  const version='NXT-B3-1.5.0',seed=20261219;
+  const version='NXT-B3-1.6.0',seed=20261219;
   const controls=['gwdegree(3, fixed = TRUE)','gwesp(1.5, fixed = TRUE)','edgecov(F)','edgecov(G)','edgecov(P)','edgecov(L)'];
   const building='edgecov(B)',jaccard='edgecov(J)';
   const models=[

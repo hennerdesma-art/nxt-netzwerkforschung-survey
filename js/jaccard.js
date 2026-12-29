@@ -19,7 +19,7 @@
     }
     return {value:union?overlap/union:null,known,overlap,union};
   }
-  function create(records,persons){
+  function create(records,persons,includeSensitivity=true){
     const {header,rows}=binary.create(records),ids=rows.map(r=>r[0]);
     const people=new Map(persons.map(p=>[p.person_code,p]));
     assert(people.size===ids.length&&persons.length===ids.length&&ids.every(id=>people.has(id)),
@@ -30,7 +30,11 @@
     });
     const vectors=rows.map(r=>r.slice(1));
     const grid=vectors.map(a=>vectors.map(b=>compare(a,b)));
-    return {ids,eligible,grid,categories:header.slice(1)};
+    const result={ids,eligible,grid,categories:header.slice(1)};
+    if(includeSensitivity&&records.some(r=>r.visits?.some(v=>v.assumed))){
+      result.strict=create(binary.conservative(records),persons,false);
+    }
+    return result;
   }
   function table(d,key='value',ids=d.ids){
     const index=ids.map(id=>d.ids.indexOf(id));
@@ -43,9 +47,11 @@
     };
     return writer([tab('Jaccard A','value'),tab('Modellpopulation','value',d.eligible),
       tab('Bekannte Orte','known'),tab('Schnittmenge','overlap'),tab('Vereinigungsmenge','union'),
+      ...(d.strict?[{name:'J ohne C6-Annahmen',headers:table(d.strict).header,rows:table(d.strict).rows,widths:[17,12],matrix:'jaccard'}]:[]),
       {name:'Methode',headers:['Merkmal','Definition'],widths:[32,85],rows:[
         ['Stand (UTC)',new Date().toISOString()],['Personen',d.ids.length],['Modellpopulation',d.eligible.length],
         ['Kategorien',d.categories.length],['Variante A','Büro, C2 einschließlich Sanitär und Sekretariat, C5, C6 und C7. Jede Gebäudeetage oder eigenständige Ortskategorie zählt pro Person einmal. C8 erfasst Gesprächsorte separat.'],
+         ['C6-Regel','Reine Gebäudenennungen: 16 und 21 je EG und OG1; 5 UG. Sensitivität: diese Etagen als unbekannt, explizite Nennungen beibehalten.'],
         ['Jaccard A','Gemeinsam genannte Orte geteilt durch alle von mindestens einer Person genannten Orte. Nur beidseitig bekannte Kategorien zählen.'],
         ['NA','Bei leerer Vereinigungsmenge ist der Index undefiniert. Fehlende Angaben zählen nicht als 0.'],
         ['Diagonale','Selbstähnlichkeit 1 bei mindestens einer Nennung. Im Netzwerkmodell sind Selbstbeziehungen ausgeschlossen.'],

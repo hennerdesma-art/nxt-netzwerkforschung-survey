@@ -48,10 +48,20 @@
     }
     return enrich(records,places).map(r=>{
       const s=r.site_sources;
+      r.omissions=[];
       const codes=new Set(r.arrival_codes);
       if(s.direct&&['D','21'].includes(r.office_building))codes.add('BUILDING_'+r.office_building);
       if(s.extra==='21'){codes.add('BUILDING_21');r.arrival_known=true;}
-      if(s.extra==='conflict'||s.extra==='16'){codes.clear();r.arrival_known=false;}
+      if(s.extra==='conflict'){codes.clear();codes.add('14');r.arrival_known=true;}
+      if(['16','walk'].includes(s.extra)){
+        codes.clear();r.arrival_known=true;
+        r.omissions.push(['C5','Ankunft','Kein zusätzlicher Ankunftsort']);
+      }
+      r.visits=r.visits.filter(v=>{
+        if(!v.excluded)return true;
+        r.omissions.push([v.source,v.label,'Nach Prüfung ausgenommen']);
+        return false;
+      });
       r.arrival_codes=Array.from(codes);
       // Rebuild V1's legacy paired columns from the same visits used by the index.
       for(const [prefix,key] of c2){
@@ -61,7 +71,11 @@
         r[prefix+'_buildings']=Array.from(unique.values(),x=>x[0]).join(', ');
         r[prefix+'_floors']=Array.from(unique.values(),x=>x[1]).join(', ');
       }
-      const other=pairs(r,'other',true).map(([label,b,f])=>{
+      const other=pairs(r,'other',true).filter(([label])=>{
+        if(!/^Gebäude (16|17|21)$/.test(label))return true;
+        r.omissions.push(['C7',label,'Bloße Gebäudenennung ausgenommen']);
+        return false;
+      }).map(([label,b,f])=>{
         if(label==='Gleichstellungs-/Diversity-Stelle')return [label,'3','OG1'];
         if(label==='Senatssaal')return [label,'5','OG2'];
         if(label==='RRI-Büro')return [label,'2','EG'];
@@ -86,20 +100,33 @@
       const b=normalizedBuilding(String(p.building||'').trim());
       const group=p.source_question==='C6'?'C6':p.category==='Sanitaer'?'Sanitär':
         p.category==='Sekretariat'?'Sekretariat':'C2';
+      const assumed=p.source_question==='C6'&&p.kind==='empty'&&['5','16','21'].includes(b);
       let f=p.floor,reason='Etage oder Raumzuordnung';
+      if(assumed)reason='Annahme bei reiner Gebäudenennung';
+      if(assumed&&b==='5')f='UG';
       if(!f&&p.source_question==='C2'&&p.kind!=='reported'){
-        if(b==='21'&&['Kueche','Sanitaer'].includes(p.category))f='OG1';
+        if(b==='16'&&p.category==='Sekretariat')f='OG1';
+        else if(b==='21'&&['Kueche','Sanitaer'].includes(p.category))f='OG1';
         else if(b===bucket.r.office_building)f=bucket.r.office_floor;
         if(f)reason='Hausregel C2';
       }
       const keys=p.kind==='community'?['Gemeindezentrum Hohbuch']:
-        p.kind==='all16'?['16 UG1','16 EG','16 OG1']:p.kind==='all21'?['21 EG','21 OG1']:[buildKey(b,f)];
-      if(keys.length>1)reason='Alle erfassten Etagen';
-      for(const key of keys)bucket.visits.push({group,category:p.category,b:validBuilding(b)?b:'',key,
+        assumed&&b!=='5'?[b+' EG',b+' OG1']:p.kind==='all16'?['16 UG1','16 EG','16 OG1']:p.kind==='all21'?['21 EG','21 OG1']:[buildKey(b,f)];
+      if(!assumed&&keys.length>1)reason='Alle erfassten Etagen';
+      for(const key of keys)bucket.visits.push({group,assumed,excluded:p.kind==='excluded',category:p.category,b:validBuilding(b)?b:'',key,
         source:p.source_question,label:p.question_key.replace('_Standorte','')+' · '+p.occurrence,reason});
     }
     if(!seen.size)throw Error('Keine C2- oder C6-Quellen geladen.');
-    return records.map(r=>({...r,visits:buckets.get(r.person_code).visits}));
+    return records.map(r=>{
+      const visits=buckets.get(r.person_code).visits;
+      // Use independently reported visits, before adding reviewed office service points.
+      const levels=new Set(places.filter(p=>p.person_code===r.person_code&&p.building==='16'&&p.floor).map(p=>buildKey('16',p.floor)).filter(Boolean));
+      if(r.office_building==='16')levels.add(buildKey('16',r.office_floor));
+      if(levels.size===1)for(const v of visits)if(!v.excluded&&v.source==='C2'&&v.b==='16'&&!v.key&&['Kueche','Sanitaer'].includes(v.category)){
+        v.key=[...levels][0];v.reason='Belegte Aufenthaltsetage im selben Gebäude';
+      }
+      return {...r,visits};
+    });
   }
   function evidence(r){
     const rows=[];
@@ -174,7 +201,7 @@
         recordBuilding(b,f);
       }
       if(typeof flags.C7_Sonstige!=='boolean'||typeof flags.C7_Sonstige2!=='boolean'||
-         ((flags.C7_Sonstige===true||flags.C7_Sonstige2===true)&&!other.length&&r.community_center!=='Ja'))uncertainOther();
+         ((flags.C7_Sonstige===true||flags.C7_Sonstige2===true)&&!other.length&&r.community_center!=='Ja'&&!r.omissions?.some(x=>x[0]==='C7')))uncertainOther();
       for(const code of r.arrival_codes){
         if(!Object.hasOwn(arrivalLabels,code))throw Error('Unknown arrival code');
         positives.add(arrivalLabels[code]);
@@ -198,7 +225,11 @@
     return writeWorkbook([{name:'Binäre Personen-Orte-Matrix',headers:header,rows,
       widths:header.map(h=>Math.min(33,Math.max(14,h.length+3)))},...(review?.length?[{name:"Prüfbedarf",headers:["Personen-ID","Offene Angaben"],rows:review,widths:[17,75]}]:[])]);
   }
-  const api=Object.freeze({create,csv,excel,extraKeys,enrich,normalize,evidence,visitSummary});
+  function conservative(records){
+    // Retain known positives. Building-only C6 inputs become unknown in this variant.
+    return records.map(r=>({...r,visits:(r.visits||[]).map(v=>v.assumed?{...v,key:null}:v)}));
+  }
+  const api=Object.freeze({conservative,create,csv,excel,extraKeys,enrich,normalize,evidence,visitSummary});
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.NXTBinaryLocationMatrix=api;
 })(globalThis);

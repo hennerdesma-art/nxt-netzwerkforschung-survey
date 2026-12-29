@@ -148,7 +148,7 @@
       }
     }
     if(want('M05')&&c?.sensitivity){
-      const cases={main:'Beobachtete Paare',missing0:'Unbekannte als 0',missing1:'Unbekannte als 1',withoutPresence:'Ohne Präsenz',team:'Etagenmodell'};
+      const cases={main:'Beobachtete Paare',missing0:'Unbekannte als 0',missing1:'Unbekannte als 1',withoutPresence:'Ohne Präsenz',team:'Etagenmodell',strict:'Ohne pauschale C6-Etagen'};
       const robust=tab('Robustheit','M05   /   Sensitivitätsanalyse','Logit ohne Strukturterme. Die Variante „Etagenmodell“ verwendet die alternative Ortsdefinition. Etagen ergänzt '+(c.imputed??'–')+' · ungeklärte Angaben '+(c.unresolved??'–')+'.',
         'Variante|Paare|β J|β B|Konstante|β F|β G|β P|β L|Schritte|Max. Score|Hinweis',[27,12,14,14,14,14,14,14,14,12,16,46],'345379');
       for(const [k,v] of Object.entries({main:qrows.find(r=>r.id==='M05')?.base,...c.sensitivity})){

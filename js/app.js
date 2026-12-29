@@ -1258,7 +1258,7 @@
       await checkAccess();
       const B=window.NXTBinaryLocationMatrix;
       const fields=(jaccard?matrix.fields:window.NXTLocationMatrix.keys+','+B.extraKeys)+',site_sources';
-      const records=B.normalize(await pages(()=>db.from('analytics_v1_site_inputs').select(fields,{count:'exact'}).order('person_code')));
+      const records=B.normalize(await pages(()=>db.from('analytics_v1_sites_16').select(fields,{count:'exact'}).order('person_code')));
       const result=jaccard?matrix.create(records,await pages(()=>db.from('analytics_v3_persons')
         .select(matrix.attributes,{count:'exact'}).order('person_code'))):matrix.create(records);
       const filename=(jaccard?'NXT_Jaccard_A_':binary?'NXT_Binaere_Personen_Orte_Matrix_':'NXT_Gebaeude_und_Treffpunktmatrix_')+new Date().toISOString().slice(0,10)+'.'+format;
