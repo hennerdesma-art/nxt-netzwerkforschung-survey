@@ -710,7 +710,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
         assert.deepEqual(records[1].slice(21,24),['17 OG1','16 OG1','16 OG1']);
         assert.equal(records[1][26].split(', ').filter(k=>k==='16 OG1').length,1);
         assert.deepEqual(records[1].slice(1,4),['D','000','UG1']);
-        assert.deepEqual(records[1].slice(17,21),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG1']);
+        assert.deepEqual(records[1].slice(17,21),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG2']);
       }
     }
     const [reviewFile]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),

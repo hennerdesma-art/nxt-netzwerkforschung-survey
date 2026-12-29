@@ -92,6 +92,18 @@ assert.equal(team.matrix[0][1],.5);
   const missingFloor=B.enrich(base,[visit('C2_Sanitaer','21',null,'Sanitaer'),visit('C6_Raum_1','21',null)]);
   assert.equal(missingFloor[0].visits[0].key,'21 OG1');
   assert.equal(missingFloor[0].visits[1].key,null);
+  const source={...r,site_sources:{direct:true,extra:null,visits:[
+    visit('C2_Sekretariat_Standorte','16','EG','Sekretariat'),
+    visit('C6_Raum_1','16','OG1','NXT_Raum'),
+    {...visit('C6_Raum_2',null,null,'NXT_Raum'),kind:'community'},
+    {...visit('C6_Raum_3','21',null,'NXT_Raum'),kind:'all21'}
+  ]}};
+  const normalized=B.normalize([source]),sites=B.create(normalized);
+  for(const key of ['16 EG','16 OG1','21 EG','21 OG1','Gemeindezentrum Hohbuch','Gebäudeumfeld 21']){
+    assert.equal(sites.header.filter(x=>x===key).length,1);
+    assert.equal(sites.rows[0][sites.header.indexOf(key)],1);
+  }
+  assert.throws(()=>B.normalize([r]));
   assert.throws(()=>B.enrich(base,[]));
   assert.throws(()=>B.enrich(base,[...v,v[0]]));
   assert.throws(()=>B.enrich(base,[{...v[0],person_code:'P03'}]));
