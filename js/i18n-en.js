@@ -10,8 +10,9 @@
 
     "Die Exporte verwenden die aktuellen Interviewdaten aus Supabase.": "Exports use the current interview data from Supabase.",
   "Gebäude- und Treffpunktmatrix": "Building and meeting point matrix",
-  "Büro, Treffpunkte (C2) und Campusorte (C7) in 21 Spalten. Jede Person erscheint einmal.": "One row per person across 21 columns covering the office, meeting points (C2) and campus locations (C7).",
-  "Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.": "Auditorium and community center are recorded as Ja or Nein. For multiple locations, comma-separated entries correspond by position. Blank means no mention and “Offen” means unresolved.",
+  "Pro Person werden Büro, öffentliche Räume (C2), Ankunft (C5), NXT-Räume (C6) und Campusorte (C7) zusammengeführt. Jede Etage zählt pro Gebäude einmal.": "Each person’s profile includes the office, shared facilities (C2), arrivals (C5), NXT rooms (C6) and campus locations (C7). Each building and floor combination counts once.",
+  "Ortsprüfung (.html)": "Location review (.html)",
+  "In der Ortsprüfung lassen sich Quellen anzeigen und offene Angaben lokal prüfen. Änderungen dort werden nicht automatisch in die Interviews übernommen. Aula und Gemeindezentrum sind mit Ja oder Nein erfasst. Bei mehreren Orten gehören die kommagetrennten Angaben jeweils in derselben Reihenfolge zusammen. Leere Felder bedeuten keine Nennung, „Offen“ eine ungeklärte Angabe.": "Review sources and unresolved visits locally. Changes do not update interviews. Auditorium and community center are recorded as Ja or Nein. For multiple locations, comma-separated entries correspond by position. Blank means no mention and “Offen” means unresolved.",
   "Binäre Personen-Orte-Matrix": "Binary person-location matrix",
   "Für die Jaccard-Analyse: eine Zeile pro Person, eine Spalte pro Gebäudeetage oder eigenständigem Ort.": "For Jaccard analysis: one row per person, one column per building floor or standalone location.",
   "1 = genannt, 0 = nicht genannt, NA = unbekannt. Ankunftsorte stammen aus C5.": "1 = reported, 0 = not reported, NA = unknown. Arrival locations come from C5.",

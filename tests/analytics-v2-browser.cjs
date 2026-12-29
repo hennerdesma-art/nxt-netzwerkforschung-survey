@@ -43,6 +43,15 @@ function mockSupabase(){
   tables.analytics_v3_pairs=pairs.map(p=>({...p,person_a_id:p.person_a_code,person_b_id:p.person_b_code}));
   tables.analytics_v3_presence=[];
   tables.analytics_v3_places=tables.analytics_v2_places.map(p=>({...p,person_id:p.person_code,room:null,place_key:"L0001"}));
+  tables.analytics_v1_site_inputs=tables.analytics_v1_binary_location_matrix.map((r,i)=>({...r,
+    site_sources:{direct:false,extra:null,visits:[
+      {source_question:'C2',category:'Drucker',question_key:'C2_Drucker',occurrence:1,building:'16',floor:'EG'},
+      ...['16','21'].map((building,j)=>({source_question:'C2',category:'Meeting',question_key:'C2_Meeting',occurrence:j+1,building,floor:j?'OG1':'EG'})),
+      ...(i?[]:['C6_Raum_1','C6_Raum_2','C2_Sekretariat','C2_Sanitaer'].map((question_key,j)=>({
+        question_key,source_question:question_key.slice(0,2),occurrence:1,
+        category:j===2?'Sekretariat':j===3?'Sanitaer':'NXT_Raum',building:j===3?'17':'16',floor:'OG1'
+      })))
+    ]}}));
   tables.analytics_v3_distance_classes=tables.analytics_v2_distance_classes;
   const getSession=()=>localStorage.getItem(key)?{user,access_token:"test-only"}:null;
   window.__testRequests=[];
@@ -693,15 +702,32 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       const contents=fs.readFileSync(await matrixFile.path());
       if(format==='xlsx'){
         assert.equal(contents.readUInt32LE(0),0x04034b50);
-        for(const token of ['Gebäude und Treffpunkte','A1:U9','Sonstige Etage','UG1','Druckzentrum, Senatssaal','state="frozen"'])assert.ok(contents.includes(token),token);
+        for(const token of ['Gebäude und Treffpunkte','A1:AA9','Prüfbedarf','Quellennachweis','Sonstige Etage','UG1','Druckzentrum, Senatssaal','state="frozen"'])assert.ok(contents.includes(token),token);
       }else{
         const records=contents.toString('utf8').trimEnd().split('\r\n').map(line=>line.split('\t'));
         assert.equal(records.length,9);
-        assert.ok(records.every(row=>row.length===21));
+        assert.ok(records.every(row=>row.length===27));
+        assert.deepEqual(records[1].slice(21,24),['17 OG1','16 OG1','16 OG1']);
+        assert.equal(records[1][26].split(', ').filter(k=>k==='16 OG1').length,1);
         assert.deepEqual(records[1].slice(1,4),['D','000','UG1']);
-        assert.deepEqual(records[1].slice(17),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG1']);
+        assert.deepEqual(records[1].slice(17,21),['Nein','Druckzentrum, Senatssaal','5, 5','UG, OG2']);
       }
     }
+    const [reviewFile]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),
+      v1.locator('[data-action="export-matrix"][data-format="html"]').click()]);
+    const reviewPage=await c.newPage();
+    await reviewPage.setContent(fs.readFileSync(await reviewFile.path(),'utf8'));
+    assert.equal(await reviewPage.locator('#result tr').count(),9);
+    await reviewPage.getByRole('button',{name:'P001 16 OG1 · Quellen'}).click();
+    assert.match(await reviewPage.locator('#hint').innerText(),/C6_Raum_1.*C6_Raum_2/);
+    await reviewPage.locator('#view').selectOption('open');
+    await reviewPage.locator('#result select').first().selectOption({label:'Parkplatz Mitte'});
+    assert.match(await reviewPage.locator('#stats').innerText(),/0 offene/);
+    await reviewPage.close();
+    const [binFile]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),
+      v1.locator('[data-action="export-binary-matrix"][data-format="csv"]').click()]);
+    const [hdr,first]=fs.readFileSync(await binFile.path(),'utf8').trim().split(/\r?\n/).map(x=>x.split(','));
+    for(const k of ['16 OG1','17 OG1'])assert.equal(first[hdr.indexOf('"'+k+'"')],'"1"');
     for(const format of ['xlsx','csv']){
       const [file]=await Promise.all([v1.waitForEvent('download',{timeout:10000}),
         v1.locator('[data-action="export-jaccard"][data-format="'+format+'"]').click()]);
