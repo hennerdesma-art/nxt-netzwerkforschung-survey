@@ -43,3 +43,7 @@ Je R-Modell stehen einschließlich Laden bis zu zehn Minuten zur Verfügung. Ein
 ## Nachtrag 30.12.2026 (1.6.1)
 
 Gleichstellungs-/Diversity-Stelle: Gebäude 6, UG (Aula), für Jaccard als bestehende eigenständige Kategorie Aula genau einmal je Person. Verwaltung: Gebäude 3, EG. Die Originalinterviews bleiben unverändert. V1-Export, Ortsbelege, Haupt- und konservative Jaccard-Matrix werden aus dieser Zuordnung erzeugt. Frühere Schätzungen müssen mit dem aktualisierten Datenstand neu gerechnet werden.
+
+## Nachtrag 30.12.2026 (1.6.2)
+
+Vollständiger Abgleich von C7 (36 abgeschlossene Interviews; 48 aktive Angaben, darunter 13 Freitextfelder). Die ehemalige Ausschlussregel für reine Gebäudenennungen wird ersetzt. Reine Nennungen von Gebäude 16, 17 und 21 werden als EG und OG1, Gebäude 5 als UG zugeordnet; die Etagen sind Annahmen und als solche im Quellennachweis sichtbar. Bei anderen Gebäuden ohne Etagenregel bleibt das Gebäude erhalten und die Etage offen. In der konservativen Variante sind pauschale C6- und C7-Etagen unbekannt; unabhängige positive Belege bleiben erhalten. Mehrere Angaben zum selben Ort werden in der binären Matrix einmal gezählt. C8 bleibt eine separate Erhebung der Gesprächsorte und fließt nicht in Jaccard A ein. Die Originalinterviews bleiben unverändert. V1 und V3 berechnen den aktualisierten Index aus derselben Ortsmatrix; Jaccard-abhängige Ergebnisse älterer Datenstände sind neu zu berechnen.

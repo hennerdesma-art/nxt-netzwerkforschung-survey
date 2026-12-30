@@ -31,7 +31,7 @@
     const vectors=rows.map(r=>r.slice(1));
     const grid=vectors.map(a=>vectors.map(b=>compare(a,b)));
     const result={ids,eligible,grid,categories:header.slice(1)};
-    if(includeSensitivity&&records.some(r=>r.visits?.some(v=>v.assumed))){
+    if(includeSensitivity&&records.some(r=>r.visits?.some(v=>v.assumed)||r.c7Assumed?.length)){
       result.strict=create(binary.conservative(records),persons,false);
     }
     return result;
@@ -47,11 +47,12 @@
     };
     return writer([tab('Jaccard A','value'),tab('Modellpopulation','value',d.eligible),
       tab('Bekannte Orte','known'),tab('Schnittmenge','overlap'),tab('Vereinigungsmenge','union'),
-      ...(d.strict?[{name:'J ohne C6-Annahmen',headers:table(d.strict).header,rows:table(d.strict).rows,widths:[17,12],matrix:'jaccard'}]:[]),
+      ...(d.strict?[{name:'J ohne C6-C7-Annahmen',headers:table(d.strict).header,rows:table(d.strict).rows,widths:[17,12],matrix:'jaccard'}]:[]),
       {name:'Methode',headers:['Merkmal','Definition'],widths:[32,85],rows:[
         ['Stand (UTC)',new Date().toISOString()],['Personen',d.ids.length],['Modellpopulation',d.eligible.length],
         ['Kategorien',d.categories.length],['Variante A','Büro, C2 einschließlich Sanitär und Sekretariat, C5, C6 und C7. Jede Gebäudeetage oder eigenständige Ortskategorie zählt pro Person einmal. C8 erfasst Gesprächsorte separat.'],
          ['C7-Ortsregel (30.12.2026)','Gleichstellungs-/Diversity-Stelle: Aula (Gebäude 6, UG), als bestehende Ortskategorie Aula einmal gezählt. Verwaltung: Gebäude 3, EG.'],
+         ['C7-Regel','Reine Gebäudenennungen: 16, 17 und 21 je EG und OG1; 5 UG. Andere reine Gebäudenennungen bleiben mit offener Etage erhalten. Sensitivität: angenommene Etagen unbekannt, unabhängig belegte Orte beibehalten.'],
          ['C6-Regel','Reine Gebäudenennungen: 16 und 21 je EG und OG1; 5 UG. Sensitivität: diese Etagen als unbekannt, explizite Nennungen beibehalten.'],
         ['Jaccard A','Gemeinsam genannte Orte geteilt durch alle von mindestens einer Person genannten Orte. Nur beidseitig bekannte Kategorien zählen.'],
         ['NA','Bei leerer Vereinigungsmenge ist der Index undefiniert. Fehlende Angaben zählen nicht als 0.'],
