@@ -76,13 +76,15 @@
         r.omissions.push(['C7',label,'Bloße Gebäudenennung ausgenommen']);
         return false;
       }).map(([label,b,f])=>{
-        if(label==='Gleichstellungs-/Diversity-Stelle')return [label,'3','OG1'];
+        if(label==='Gleichstellungs-/Diversity-Stelle')return [label,'6','UG'];
+        if(label==='Verwaltung')return [label,'3','EG'];
         if(label==='Senatssaal')return [label,'5','OG2'];
         if(label==='RRI-Büro')return [label,'2','EG'];
         if(/^Gebäude [0-9]+$/.test(label))return [label,b,'Offen'];
         return [label,b,f];
       });
       ['other_places','other_buildings','other_floors'].forEach((k,i)=>{r[k]=other.map(x=>x[i]).join(', ');});
+      if(other.some(([label])=>label==='Gleichstellungs-/Diversity-Stelle'))r.aula='Ja';
       return r;
     });
   }
@@ -138,7 +140,7 @@
     for(const [prefix,k,q] of c7)if(r.answer_flags[q]===true||r[prefix+'_building'])add('C7',q,k,'Campusort');
     if(r.answer_flags.C7_Aula===true||r.aula==='Ja')add('C7','Aula','Aula','Campusort');
     if(r.community_center==='Ja')add('C7','Gemeindezentrum','Gemeindezentrum Hohbuch','Campusort');
-    for(const [label,b,f] of pairs(r,'other',true))add('C7',label,label==='Basketballplatz'?label:buildKey(b,f),'Ortsregel C7',validBuilding(b)?b:'');
+    for(const [label,b,f] of pairs(r,'other',true))add('C7',label,label==='Gleichstellungs-/Diversity-Stelle'?'Aula':label==='Basketballplatz'?label:buildKey(b,f),'Ortsregel C7',validBuilding(b)?b:'');
     for(const c of r.arrival_codes)add('C5','Ankunft',arrivalLabels[c],'Ankunftsort');
     if(!r.arrival_known)add('C5','Ankunft',null);
     return rows;
@@ -196,6 +198,7 @@
       if(r.community_center==='Ja')positives.add('Gemeindezentrum Hohbuch');
       const other=pairs(r,'other',true);
       for(const [label,b,f] of other){
+        if(label==='Gleichstellungs-/Diversity-Stelle'){positives.add('Aula');continue;}
         if(label==='Basketballplatz'){positives.add(label);continue;}
         if(label==='Offen'&&!validBuilding(normalizedBuilding(b))){uncertainOther();continue;}
         recordBuilding(b,f);

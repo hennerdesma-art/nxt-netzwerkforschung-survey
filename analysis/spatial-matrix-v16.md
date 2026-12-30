@@ -38,3 +38,8 @@ Keine personenbezogenen Daten oder Modellresultate werden im Repository gespeich
 ## Laufzeit
 
 Je R-Modell stehen einschließlich Laden bis zu zehn Minuten zur Verfügung. Ein Modellzeitlimit beendet nur den betroffenen Lauf, sofern die R-Umgebung bereits geladen war. Die übrigen Modelle der Serie werden weiter geprüft. Die Anzeige bleibt abbrechbar.
+
+
+## Nachtrag 30.12.2026 (1.6.1)
+
+Gleichstellungs-/Diversity-Stelle: Gebäude 6, UG (Aula), für Jaccard als bestehende eigenständige Kategorie Aula genau einmal je Person. Verwaltung: Gebäude 3, EG. Die Originalinterviews bleiben unverändert. V1-Export, Ortsbelege, Haupt- und konservative Jaccard-Matrix werden aus dieser Zuordnung erzeugt. Frühere Schätzungen müssen mit dem aktualisierten Datenstand neu gerechnet werden.
