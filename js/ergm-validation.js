@@ -21,7 +21,7 @@
       (['J','strict','alt','freq'].includes(key)||Number.isInteger(v))))),'Matrix '+key+': Symmetrie, Werte oder Diagonale');
     return m;
   }
-  function capture(s,ctx,ids,strictIssue=''){
+  function capture(s,ctx,ids,strictIssue='',locationIssue=''){
     const n=s.n,d=clone(s.data),map=new Map(ids.map((x,i)=>[x,i])),pairs=new Map();
     for(const p of ctx.pairs){
       const i=map.get(p.person_a_code),j=map.get(p.person_b_code);
@@ -42,7 +42,7 @@
       merged:ids.every(id=>buildings.get(id))?matrix(n,(i,j)=>{const a=buildings.get(ids[i]),b=buildings.get(ids[j]);return +(d.B[i][j]===1||(['16','17'].includes(a)&&['16','17'].includes(b)));}):null
     };
     if(!complete((i,j)=>extra.S[i][j]))extra.S=null;
-    return {n,d,extra,strictIssue};
+    return {n,d,extra,strictIssue,...(locationIssue?{locationIssue}:{})};
   }
   function stats(Y){const v=upper(Y);return {n:Y.length,dyads:v.length,observed:v.filter(x=>x!==null).length,missing:v.filter(x=>x===null).length,edges:v.filter(x=>x===1).length};}
   function rank(rows){
@@ -75,9 +75,10 @@
     if(key==='JB')return ks.includes('J')&&ks.includes('B');
     return true;
   }
+  function requiresLocations(selection,complement){return complement||lib.models.some(m=>selection.includes(m.id)&&keys(m.formula).includes('J'));}
   function derive(snapshot,model,key){
     const {d,extra,n}=snapshot;
-    let formula=model.formula,seed=lib.seed,start='default',data=Object.fromEntries(controls.map(k=>[k,d[k]]));
+    let formula=model.formula,seed=lib.seed,start='default',data=Object.fromEntries(controls.filter(k=>d[k]!==undefined).map(k=>[k,d[k]]));
     let reason='';
     if(key==='seed21')seed+=2;if(key==='seed23')seed+=4;if(key==='warm')start='offset';
     if(['and','min','max','low','high','missing0','missing1'].includes(key)){
@@ -100,6 +101,8 @@
     if(decay[key])formula=formula.replace(/gwdegree\(3,/, 'gwdegree('+decay[key][0]+',').replace(/gwesp\(1\.5,/, 'gwesp('+decay[key][1]+',');
     formula=lib.compile(formula,true);
     const ks=keys(formula);
+    if(!ks.includes('J'))delete data.J;
+    if(ks.includes('J')&&!data.J)reason=snapshot.locationIssue||'Jaccard A nicht verfügbar. Ortsmatrix erforderlich.';
     const cov=k=>k==='JF'?matrix(n,(i,j)=>data.J[i][j]*data.F[i][j]):k==='JB'?matrix(n,(i,j)=>data.J[i][j]*data.B[i][j]):data[k];
     if(!reason)try{
       for(const k of ['Y',...ks.filter(k=>!['JF','JB'].includes(k))])validateMatrix(data[k],n,k,k==='Y');
@@ -113,7 +116,7 @@
   async function plan(snapshot,selection,complement=true,quick=false,sourceHash=''){
     const {n,d,extra}=snapshot;
     assert(Number.isInteger(n)&&n>=3&&n<=250,'Unzulässige Personenzahl.');
-    for(const k of controls)validateMatrix(d[k],n,k,k==='Y');
+    for(const k of controls.filter(k=>k!=='J'))validateMatrix(d[k],n,k,k==='Y');
     validateMatrix(d.Y1,n,'Y1');validateMatrix(d.freq,n,'freq',true);
     assert(upper(d.freq).every(v=>v===null||(v>=1&&Number.isInteger(2*v))),'Ungültige B3-Mittelwerte.');
     assert(extra&&typeof extra.individual==='boolean','Einzelangaben: Verfügbarkeit fehlt.');
@@ -141,13 +144,13 @@
     const supplemental=[];
     if(complement)for(const key of ['J','strict','alt']){
       const m=d[key];
-      let reason='';try{validateMatrix(m,n,key);}catch(e){reason=e.message;}
+      let reason='';try{validateMatrix(m,n,key);}catch(e){reason=snapshot.locationIssue||e.message;}
       const id='M07-M08-'+key;
       supplemental.push({id,key,label:{J:'Jaccard A',strict:'Jaccard B',alt:'Team-Etagenmodell'}[key],status:reason?'unavailable':'pending',reason});
       if(!reason)payloads[id]={...d,J:m};
     }
     return {version,generator,input,sourceHash,selection:lib.models.filter(m=>selection.includes(m.id)).map(m=>m.id),quick,complement,settings,baseline:stats(d.Y),jobs,supplemental,payloads};
   }
-  const api={version,generator,settings,defs,capture,plan,derive,stats,hash,validateMatrix,rank,clone};
+  const api={version,generator,settings,defs,capture,plan,derive,requiresLocations,stats,hash,validateMatrix,rank,clone};
   if(typeof module==='object')module.exports=api;else root.NXTValidation=Object.freeze(api);
 })(globalThis);
