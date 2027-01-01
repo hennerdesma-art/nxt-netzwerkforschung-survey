@@ -97,7 +97,10 @@ assert.equal(strict.rows[0][strict.header.indexOf('21 EG')],1);
 for(const k of ['21 OG1','5 UG'])assert.equal(strict.rows[0][strict.header.indexOf(k)],'NA');
 assert.equal(wide.rows[0][wide.header.indexOf('Bushaltestelle Ost')],0);
 assert.ok(!wide.header.includes('5 UG1'));
-assert.equal(cleaned[0].omissions.length,3);
+// Since the 30.12 C7 correction, the bare building 21 is retained (EG/OG1).
+// Only the reviewed C5 omission and excluded C6 location remain.
+assert.deepEqual(cleaned[0].omissions.map(x=>x[0]).sort(),['C5','C6']);
+assert.deepEqual(cleaned[0].c7Assumed,['21 EG','21 OG1']);
 assert.equal(wide.review.length,0);
 const stop=matrix.normalize([{...profile,site_sources:{...profile.site_sources,extra:'conflict'}}]);
 assert.deepEqual(stop[0].arrival_codes,['14']);

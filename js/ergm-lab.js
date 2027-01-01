@@ -145,7 +145,7 @@
     a.modes.forEach(x=>lines.push(['M08',x.mode||'NA',null,null,null,null,null,null,a.seed,a.n,a.dyads,null,a.hash,lib.version,null,x.n,x.mode&&x.n>=3?x.mean:null]));
     return '\ufeff'+lines.map(row=>row.map(x=>typeof x==='number'?String(x).replace('.',','):x??'').join(';')).join('\r\n');
   }
-  async function prepareInput(ctx,records){
+  async function prepareInput(ctx,records,withValidation=false){
     const d=J.create(records,ctx.persons);
     const open=records.flatMap(root.NXTBinaryLocationMatrix.evidence).filter(row=>!row[3]);
     // Use the same corrected C2 floors for the narrower team sensitivity measure.
@@ -153,19 +153,25 @@
       r.visits.filter(v=>v.source==='C2').map(v=>({person_code:r.person_code,source_question:'C2',
         category:v.category,building:v.b,floor:v.key?.split(' ')[1],reviewed:true}))));
     const s=root.NXTB3.prepare(J,d,{...ctx,places});
+    let strictIssue='';
     if(d.strict){
-      s.data.strict=J.prepare(d.strict,ctx.pairs).data.J;
+      try{s.data.strict=J.prepare(d.strict,ctx.pairs).data.J;}
+      catch(e){if(!withValidation)throw e;strictIssue='Jaccard B nicht verfügbar: '+e.message;}
       s.assumedLocations=records.reduce((n,r)=>n+(r.visits||[]).filter(v=>v.assumed).length+(r.c7Assumed||[]).length,0);
     }
     s.openLocations=open.length;
     s.affectedPersons=new Set(open.map(row=>row[0])).size;
-    return {s,h:await fingerprint([lib.version,d.eligible,s.data])};
+    return {s,h:await fingerprint([lib.version,d.eligible,s.data]),...(withValidation?{validation:root.NXTValidation.capture(s,ctx,d.eligible,strictIssue)}:{})};
   }
   function createSession(){
     const drafts=Object.fromEntries(lib.models.map(m=>[m.id,m.formula]));
     const runs={},errors={},errorDetails={},calibrations={};
     let el,source,authorize,read,active='M05',view='editor',mode='standard',notice='',phase='',job='',epoch=0;
     let dataset=null,hash='',runtime=null,odds=false,term='edgecov.J',started=0,clock;
+    const validation=root.NXTValidationUI?.create({
+      load:async()=>{const ctx=source;const records=await read();if(ctx!==source)throw Error('Sitzung geändert.');return prepareInput(ctx,records,true);},
+      authorize:()=>authorize(),changed:()=>render()
+    });
     const model=id=>lib.models.find(m=>m.id===id);
     const list=()=>lib.models.flatMap(m=>runs[m.id]?[runs[m.id]]:[]);
     const btn=(action,label,primary=false,disabled=false)=>`<button type="button" class="btn btn-${primary?'primary':'light'}" data-er="${action}" ${disabled?'disabled':''}>${label}</button>`;
@@ -241,8 +247,8 @@
       return `<section class="na-start" aria-label="Analyse starten">
         <div class="er-line"><div><h3>Schnellanalyse · M01–M08</h3>
         <p>Logit und Tetraden-Logit für regelmäßige Kontakte, Häufigkeitsanalyse und spontane Gespräche. Der Komplettlauf startet anschließend die sechs Standard-ERGMs in R. Eigene Entwürfe gelten nur im R-Bereich unten.</p></div>
-        <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('full','Komplettlauf starten',true)+btn('analysis','Nur Schnellanalyse')+btn('inspect','Daten prüfen')}</div></div>
-        ${locked?`<div role="status" class="na-progress"><span>${esc(job+' · '+phase)}</span> · <time data-er-time>${elapsed()}</time>${job==='Vergleich'?`<progress max="19" value="${step}" aria-label="Fortschritt"></progress>`:''}</div>`:`<div class="na-notice" role="status">${esc(/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?notice:"")}</div>`}
+        <div class="er-actions">${validation?.busy?'<p>Wissenschaftliche Validierung läuft.</p>':locked?btn('stop','Berechnung abbrechen'):btn('full','Komplettlauf starten',true)+btn('analysis','Nur Schnellanalyse')+btn('inspect','Daten prüfen')}</div></div>
+        ${job?`<div role="status" class="na-progress"><span>${esc(job+' · '+phase)}</span> · <time data-er-time>${elapsed()}</time>${job==='Vergleich'?`<progress max="19" value="${step}" aria-label="Fortschritt"></progress>`:''}</div>`:`<div class="na-notice" role="status">${esc(/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?notice:"")}</div>`}
         ${comparisonRun||attempts.length?`<div class="er-actions">${comparisonRun?btn('csv','Koeffizienten (.csv)',false,locked):''}${btn('save','Laufprotokoll (.json)',false,locked)}</div>`:''}
         ${excelPanel(locked)}
         ${comparisonRun?report(comparisonRun):''}</section>`;
@@ -253,7 +259,7 @@
     }
     function render(focus){
       if(!el?.isConnected)return;
-      const m=model(active),a=runs[active],locked=!!job,history=list(),diff=drafts[active]!==m.formula;
+      const m=model(active),a=runs[active],locked=!!job||!!validation?.busy,history=list(),diff=drafts[active]!==m.formula;
       const plan=m.formula.includes('gwdegree')?lib.calibrationPlan(active):[];
       const stats=dataset?[[dataset.n+' / '+dataset.total,'Personen'],[dataset.observed+' / '+dataset.dyads,'Paare mit bekanntem Status'],[dataset.edges,'Regelmäßige Kontakte'],[dataset.missing,'B3 unbekannt']]:[];
       const status=job?[job,phase].filter(Boolean).join(' · '):notice;
@@ -269,14 +275,14 @@
         <h3>ERGM in R · Referenzmodelle und Diagnostik</h3>
         <p>Für die geplanten Strukturmodelle separat starten. WebR lädt beim ersten Mal Statistikpakete. Jeder R-Lauf hat ein eigenes Zeitlimit von 10 Minuten einschließlich Laden. Komplexe Modelle können mehrere Minuten dauern. Bei einem Modellzeitlimit wird die Serie mit dem nächsten Modell fortgesetzt. Die Vergleichsrechnung und bereits berechnete Ergebnisse bleiben erhalten.</p>
         <div class="er-space"><div role="group" aria-label="Modellbibliothek" class="er-library">
-        ${lib.models.map(o=>`<button type="button" data-er="select" data-id="${o.id}" aria-pressed="${o.id===active}">
+        ${lib.models.map(o=>`<button type="button" data-er="select" data-id="${o.id}" aria-pressed="${o.id===active}" ${validation?.busy?'disabled':''}>
           <strong>${o.id}</strong><span>${esc(o.name)}<small>${o.id===job?'Berechnung läuft':errors[o.id]?'Schätzung prüfen':runs[o.id]?'Berechnet':o.tag}</small></span></button>`).join('')}</div>
         <div class="er-detail"><div class="er-tabs" role="group" aria-label="ERGM-Ansicht">
-        ${[['editor','R-Formel'],['result','Ergebnis'],['compare','Vergleich'],...(plan.length?[['calibration','Stufenprüfung']]:[])].map(([key,label])=>`<button type="button" data-er="${key}" aria-pressed="${view===key}">${label}</button>`).join('')}</div>
+        ${[['editor','R-Formel'],['result','Ergebnis'],['compare','Vergleich'],...(plan.length?[['calibration','Stufenprüfung']]:[]),...(validation?[['validation','Wissenschaftliche Validierung']]:[])].map(([key,label])=>`<button type="button" data-er="${key}" aria-pressed="${view===key}" ${validation?.busy&&key!=='validation'?'disabled':''}>${label}</button>`).join('')}</div>
         <div class="er-line"><h3>${active} · ${esc(m.name)}</h3><span class="er-badge">${diff?'Eigene Formel':m.tag}</span></div><p>${esc(m.question)}</p>
         ${a&&a.formula!==drafts[active]?'<p class="er-alert">Die aktuelle Formel weicht vom letzten Lauf ab. Ergebnisse und R-Download beziehen sich auf die zuletzt berechnete Formel.</p>':''}
         ${errors[active]?`<p role="alert" class="er-alert">Keine freigegebene Schätzung. ${esc(errors[active])}</p><details class="er-info"><summary>R-Fehlerdetails</summary><pre>${esc(errorDetails[active]||errors[active])}</pre></details>`:''}
-        ${view==='editor'?`<label class="sr-only" for="er-code">R-Modellformel</label>
+        ${view==='validation'?'<div data-validation-host></div>':view==='editor'?`<label class="sr-only" for="er-code">R-Modellformel</label>
           <textarea id="er-code" spellcheck="false" autocapitalize="off" maxlength="1600" rows="9" ${locked?'readonly':''}>${esc(drafts[active])}</textarea>
           <div class="er-line"><small data-er-edit>${diff?'Bearbeiteter Entwurf':'Standardformel'} · Seed ${lib.seed}</small>
           ${btn('reset','Zurücksetzen',false,locked)}</div>
@@ -295,12 +301,13 @@
         view==='calibration'&&plan.length?calibrationView(plan,calibrations[active]):
         history.length?comparison(history,term):'<p>Hier erscheinen die Effekte und Gütemaße der berechneten Modelle.</p>'}
         </div></div>
-        <div class="er-actions">${locked?btn('stop','Berechnung abbrechen'):btn('run',active+' in R berechnen')+btn('all','Alle sechs in R berechnen')}
+        <div class="er-actions">${validation?.busy?'':locked?btn('stop','Berechnung abbrechen'):btn('run',active+' in R berechnen')+btn('all','Alle sechs in R berechnen')}
         ${dataset&&book.available(snapshot(),active)?btn('single',active+' als Excel (.xlsx)',false,locked):''}
         ${dataset?btn('script',a?'R-Skript mit Daten':'R-Entwurf mit Daten',false,locked):''}</div>
-        <div class="er-status">${locked?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(job?status:/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?"":notice)}</span> ${locked?'<span data-er-time>'+elapsed()+'</span>':''}</div>
+        <div class="er-status">${job?'<span class="spinner" aria-hidden="true"></span>':''}<span>${esc(job?status:/Vergleich|Teilresultate|Schnellanalyse|Zeitlimit|Gesamtlimit/.test(notice)?"":notice)}</span> ${job?'<span data-er-time>'+elapsed()+'</span>':''}</div>
         <p>Entwürfe und Ergebnisse bleiben bis zur Aktualisierung oder Abmeldung in dieser Sitzung. Gespeicherte Dateien gehören in die geschützte Forschungsablage.</p>
         ${method}`;
+      if(view==='validation')validation?.mount(el.querySelector('[data-validation-host]'),active,!!job);
       if(focus)el.querySelector(focus)?.focus({preventScroll:true});
     }
     function scriptPreview(){try{return lib.script(drafts[active]);}catch(e){return e.message;}}
@@ -329,7 +336,7 @@
       return message.slice(0,600);
     }
     async function execute(action,file){
-      if(job)return;
+      if(job||validation?.busy)return;
       const ticket=++epoch,selected=active;
       const excel=['xlsx','single','archive'].includes(action),scope=action==='single'?active:excelScope;
       excelNotice='';
@@ -438,18 +445,18 @@
       const b=event.target.closest('button[data-er]');if(!b)return;
       const action=b.dataset.er;
       if(action==='archive'){el.querySelector('[data-er-archive]').click();return;}
-      if(action==='stop'){cancel();for(const entries of Object.values(calibrations))for(const e of Object.values(entries))if(e.status==='running'){e.status='error';e.error='Berechnung abgebrochen.';}notice='Berechnung abgebrochen.';}
+      if(action==='stop'){if(validation?.busy)return;cancel();for(const entries of Object.values(calibrations))for(const e of Object.values(entries))if(e.status==='running'){e.status='error';e.error='Berechnung abgebrochen.';}notice='Berechnung abgebrochen.';}
       else if(action==='select'){active=b.dataset.id;view=runs[active]?'result':calibrations[active]?'calibration':'editor';}
       else if(action==='reset'){drafts[active]=model(active).formula;notice='Ursprüngliche Modellformel wiederhergestellt.';}
       else if(['calibrated','degree','shared','dyadic','combined-low'].includes(action)){drafts[active]=lib.variantFormula(active,action);notice='Testvariante geladen. Ergebnisse benötigen eine separate Prüfung.';}
-      else if(['editor','result','compare','calibration'].includes(action))view=action;
+      else if(['editor','result','compare','calibration','validation'].includes(action))view=action;
       else {execute(action);return;}
       render('[data-er="'+(action==='stop'?'run':action)+'"]'+(action==='select'?'[data-id="'+active+'"]':''));
     }
     return {
       resultsFor(h){return !job&&dataset&&hash===h&&book.available(snapshot(),'all')?snapshot():null;},
-      focusModel(id){if(!job&&model(id)){active=id;view=runs[id]?'result':'editor';}},
-      destroy(){cancel();comparisonRun=null;attempts.length=0;el=null;source=null;read=null;authorize=null;dataset=null;},
+      focusModel(id){if(!job&&!validation?.busy&&model(id)){active=id;view=runs[id]?'result':'editor';}},
+      destroy(){validation?.destroy();cancel();comparisonRun=null;attempts.length=0;el=null;source=null;read=null;authorize=null;dataset=null;},
       mount(host,ctx,access,load,analysisMode){
         el=document.createElement('section');el.className='panel er-lab';el.setAttribute('aria-label','ERGM mit WebR');
         host.prepend(el);source=ctx;authorize=access;read=load;mode=analysisMode;

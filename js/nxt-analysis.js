@@ -238,9 +238,19 @@
     return {...extra,rows,seed,contributors,contrasts:out.length,degreeRange:[Math.min(...degree),Math.max(...degree)],
       method:data.freq?'B3 observed Logit, Tetrad Logit, rank MRQAP diagnostic, B4 summary':'Logit, Tetrad Logit, Freedman-Lane MRQAP (two-sided t)',gofSimulations:200,gofSeed:seed+1};
   }
-  if(typeof module==='object'&&module.exports)module.exports={run,prepare,tetrads,logit,qap,metrics,ordinal,ranks};
+  function validateSupplement(data){
+    const ctx=prepare(data),safe=fn=>{try{return fn();}catch(e){return {error:e.message};}};
+    const ordinalResults=[[],['F','G','P','B','L']].map(keys=>safe(()=>ordinal(ctx,keys)));
+    const modes=modeSummary(ctx.pairs).map(x=>({...x,mean:x.mode&&x.n>=3?x.mean:null}));
+    const combined=['S','G'].map(mode=>{
+      const values=ctx.pairs.filter(p=>p.Y1===1&&(p.mode===mode||p.mode==='B')).map(p=>p.J);
+      return {mode,n:values.length,mean:values.length>=3?values.reduce((s,v)=>s+v,0)/values.length:null};
+    });
+    return {ordinal:ordinalResults,modes,combined,method:'Explorative Rang-/Residualpermutationsdiagnostik; kein inferenzieller p-Wert. B4: Beides zählt in spontaner und geplanter Sammelgruppe.',seed,known:ctx.pairs.filter(p=>p.freq!=null).length};
+  }
+  if(typeof module==='object'&&module.exports)module.exports={run,prepare,tetrads,logit,qap,metrics,ordinal,ranks,validateSupplement};
   else root.onmessage=({data})=>{
-    try{const result=run(data,(phase,step)=>root.postMessage({phase,step}));root.postMessage({result});}
+    try{const result=data.validationSupplement?validateSupplement(data.data):run(data,(phase,step)=>root.postMessage({phase,step}));root.postMessage({result});}
     catch(e){root.postMessage({error:e.message});}
   };
 })(globalThis);

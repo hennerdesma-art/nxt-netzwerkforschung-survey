@@ -9,3 +9,9 @@ coverage/
 *.xlsx
 *.csv
 *.jsonl
+
+# Private numerical validation exports (keep outside the repository)
+NXT_Validierung_*.json
+NXT_Validierung_*.R
+NXT_Validation_Checkpoint.json*
+NXT_Validation_Batch.R
