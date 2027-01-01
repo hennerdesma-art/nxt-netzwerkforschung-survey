@@ -24,6 +24,11 @@ function result(j){
     const code=lib.inputs(p.payloads[j.id])+'\n'+lib.script(j.formula,j.seed,{start:j.start});
     assert.ok(code.includes('NXT-ERGM-DIAGNOSTICS-1.0.0')&&!code.includes('TEST0'));
   }
+  const supplement=require('../js/nxt-analysis.js').validateSupplement(snapshot.d);
+  const a=supplement.modes.find(x=>x.mode==='S'),b=supplement.modes.find(x=>x.mode==='B'),g=supplement.modes.find(x=>x.mode==='G');
+  assert.equal(supplement.combined[0].n,a.n+b.n);assert.equal(supplement.combined[1].n,g.n+b.n);
+  assert.ok(supplement.ordinal.every(x=>x.p===null));
+  assert.equal(R.supplementStatus(supplement),'computed');
   const m05=id=>p.jobs.find(j=>j.id==='M05-'+id);
   assert.deepEqual(p.payloads['M05-strict'].J,snapshot.d.strict);
   assert.deepEqual(p.payloads['M05-alt'].J,snapshot.d.alt);
@@ -53,6 +58,9 @@ function result(j){
   const t=await V.plan(snapshot,['M01'],false,true,'synthetic');
   let stop=R.create({guard:async()=>{},close(){},update(){},timeout:5,estimate:j=>j.key==='reference'?new Promise(()=>{}):Promise.resolve(result(j)),supplement:async()=>{}});
   stop.setPlan(t);await stop.run();assert.equal(t.jobs[0].status,'timeout');assert.equal(t.jobs[1].status,'computed');
+  const bootstrap=await V.plan(snapshot,['M01'],false,true,'synthetic');
+  const bootstrapRunner=R.create({guard:async()=>{},close(){},update(){},estimate:async()=>{const e=Error('WebR boot failed');e.bootstrapFailure=true;throw e;},supplement:async()=>{}});
+  bootstrapRunner.setPlan(bootstrap);await bootstrapRunner.run();assert.equal(bootstrap.jobs[0].status,'error');assert.equal(bootstrap.jobs[1].status,'pending');
   const paused=await V.plan(snapshot,['M01'],false,true,'synthetic');let rr;
   rr=R.create({guard:async()=>{},close(){},update(){},estimate:async j=>{rr.pause();return result(j);},supplement:async()=>{}});rr.setPlan(paused);await rr.run();assert.equal(paused.jobs[0].status,'computed');assert.equal(paused.jobs[1].status,'pending');
   let guards=0;const denied=await V.plan(snapshot,['M01'],false,true,'synthetic');

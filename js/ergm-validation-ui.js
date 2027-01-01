@@ -24,8 +24,12 @@
     const runner=R.create({guard,close,update(){
       render();
     },estimate(j,data){
+      if(!runtime)phase='R wird geladen';
       runtime??=root.NXTRuntime.create(m=>{phase=m;renderStatus();});
-      return runtime.run(lib.inputs(data)+'\n'+lib.script(j.formula,j.seed,{start:j.start}));
+      return runtime.run(lib.inputs(data)+'\n'+lib.script(j.formula,j.seed,{start:j.start})).catch(e=>{
+        if(!phase.startsWith('Modell wird')){e.bootstrapFailure=true;e.message='WebR konnte nicht geladen werden; Serie pausiert. '+e.message;}
+        throw e;
+      });
     },supplement(j,data){
       return new Promise((resolve,reject)=>{
         worker=new Worker('../js/nxt-analysis.js?v=validation1');workerReject=reject;
@@ -38,8 +42,10 @@
     const btn=(action,label,primary=false,disabled=false)=>'<button type="button" class="btn btn-'+(primary?'primary':'light')+'" data-val="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
     function detail(j){
       const a=j.result;if(!a)return j.reason?'<p>'+esc(j.reason)+'</p>':'';
-      if(!j.model)return '<pre>'+esc(JSON.stringify(a,null,2))+'</pre>';
       const table=(headers,rows)=>'<div class="er-scroll" tabindex="0"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>i===0?'<th scope="row">'+esc(v)+'</th>':'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+      if(!j.model)return '<p>Explorative Rang-/Residualpermutationsdiagnostik: kein inferenzieller p-Wert. Beides zählt in beiden Sammelgruppen.</p>'+
+        '<h4>M07 · Häufigkeit</h4>'+table(['Kontrollen','n','Δ Rang je +0,10 J','t','Permutationen gültig / geplant','Hinweis'],list(a.ordinal).map((z,i)=>[i?'F, G, P, B, L':'Keine',fmt(z.n),fmt(z.slope*.1),fmt(z.t),fmt(z.valid)+' / '+fmt(z.count),z.error||'Explorativ']))+
+        '<h4>M08 · Austauschform</h4>'+table(['Kategorie','Paare','Ø Jaccard'],[...list(a.modes).map(z=>[(z.mode==='S'?'Spontan':z.mode==='G'?'Geplant':z.mode==='B'?'Beides':'Unbekannt')+' (exklusiv)',z.n,fmt(z.mean)]),...list(a.combined).map(z=>[z.mode==='S'?'Spontan inkl. Beides':'Geplant inkl. Beides',z.n,fmt(z.mean)])]);
       const ref=runner.plan.jobs.find(z=>z.model===j.model&&z.key==='reference')?.result;
       let html='<p>'+esc(a.R)+' · '+esc(Object.entries(a.packages||{}).map(([k,v])=>k+' '+v).join(' · '))+' · Rang '+fmt(a.design?.rank)+' / '+fmt(a.design?.columns)+' · Kondition '+fmt(a.design?.kappa)+' · Min. ESS '+fmt(a.ess)+'</p><pre>'+esc(j.formula)+'</pre>';
       html+=table(['Term','β','SE','95-%-KI','p','OR +0,10 J','Δ β zur Referenz'],a.terms.map(t=>[t.term,fmt(t.beta),fmt(t.se),fmt(t.low)+' – '+fmt(t.high),fmt(t.p),['edgecov.J','edgecov.JF','edgecov.JB'].includes(t.term)?fmt(Math.exp(.1*t.beta)):'–',fmt(t.beta-ref?.terms.find(z=>z.term===t.term)?.beta)]));
@@ -65,20 +71,20 @@
       const has=p&&entries.some(j=>['pending','error','timeout','cancelled','partial','skipped'].includes(j.status));
       const running=entries.find(j=>j.status==='running');
       const opened=new Set([...el.querySelectorAll('details[open][data-val-detail]')].map(x=>x.dataset.valDetail));
-      const focus=document.activeElement?.dataset?.val;
+      const focus=el.contains(document.activeElement)?(document.activeElement?.dataset?.val||(['valSelect','valComplement','valQuick'].find(k=>document.activeElement.hasAttribute('data-'+k.replace(/[A-Z]/g,x=>'-'+x.toLowerCase()))))):null;
       el.innerHTML='<section class="er-validation" aria-label="Wissenschaftliche Validierung"><h3>Wissenschaftliche Validierung</h3><p>Vorab festgelegte Sensitivitätsvarianten, unabhängige Seeds, vollständige verfügbare Diagnostik und ergänzende Analysen. Die Standardmodelle bleiben unverändert.</p>'+
         '<div class="er-actions"><label>Modellauswahl <select data-val-select '+disabled+'>'+[...lib.models.map(m=>[m.id,m.id+' · '+m.name]),['main','M05 und M06'],['all','Alle M01–M06']].map(([id,label])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label><label><input type="checkbox" data-val-complement '+(include?'checked':'')+' '+disabled+'> M07/M08 ergänzen</label><label><input type="checkbox" data-val-quick '+(quick?'checked':'')+' '+disabled+'> Teilprüfung (verkürzt)</label></div>'+
         '<p>Maximal '+selection().reduce((s,id)=>s+({M01:8,M02:10,M03:20,M04:21,M05:23,M06:23}[id]),0)+' ERGM-Läufe in der Vollprüfung · höchstens 10 Minuten je Versuch. Identische Eingaben werden nur einmal berechnet. Ergebnisse bleiben vorläufig.</p>'+
-        '<div class="er-actions">'+btn('start',quick?'Teilprüfung starten':'Vollprüfung starten',true,busy()||standardBusy)+btn('plan','Prüfplan anzeigen',false,busy()||standardBusy)+(has?btn('resume','Offene Läufe fortsetzen',false,busy())+btn('retry','Fehler / Teilresultate wiederholen',false,busy()):'')+(busy()?btn('pause','Nach aktuellem Lauf pausieren',false,preparing)+btn('cancel','Abbrechen'):'')+'</div>'+
+        '<div class="er-actions">'+btn('start',(p?'Neue ':'')+(quick?'Teilprüfung starten':'Vollprüfung starten'),true,busy()||standardBusy)+btn('plan','Prüfplan anzeigen',false,busy()||standardBusy)+(has?btn('resume','Offene Läufe fortsetzen',false,busy())+btn('retry','Fehler / Teilresultate wiederholen',false,busy()):'')+(busy()?btn('pause','Nach aktuellem Lauf pausieren',false,preparing)+btn('cancel','Abbrechen'):'')+'</div>'+
         '<p class="er-status" data-val-info role="status" aria-live="polite"></p>'+
         (p?'<p>Prüfplan '+esc(p.selection.join(', '))+' · '+(p.quick?'Teilprüfung':'Vollprüfung')+' · Datenstand '+esc(p.input.slice(0,12))+' · '+p.baseline.n+' Personen · '+p.baseline.observed+' bekannte / '+p.baseline.dyads+' mögliche Paare · '+p.baseline.edges+' regelmäßige Kontakte. '+(p.baseline.n===36&&p.baseline.dyads===630&&p.baseline.observed===622&&p.baseline.edges===159?'':'<strong>Abweichung vom dokumentierten Referenzstand 36/630/622/159. Neue Vergleichsgrundlage.</strong>')+'</p>'+
-        '<progress aria-label="Prüffortschritt" max="'+entries.length+'" value="'+entries.filter(j=>!['pending','running'].includes(j.status)).length+'"></progress>'+
+        '<p>'+p.jobs.filter(j=>!['unavailable','duplicate'].includes(j.status)).length+' eigenständige ERGM-Aufträge · '+p.supplemental.filter(j=>j.status!=='unavailable').length+' ergänzende Auswertungen.</p><progress aria-label="Prüffortschritt" max="'+entries.length+'" value="'+entries.filter(j=>!['pending','running'].includes(j.status)).length+'"></progress>'+
         '<p>'+['computed','partial','error','timeout','cancelled','unavailable','duplicate','pending'].map(k=>labels[k]+': '+entries.filter(j=>j.status===k).length).join(' · ')+'</p>'+
         '<div class="er-scroll" tabindex="0" role="region" aria-label="Variantenliste"><table><thead><tr><th>Variante</th><th>Status</th><th>Bekannt / Kanten</th><th>β J / Interaktion</th><th>Min. ESS</th></tr></thead><tbody>'+entries.map(j=>{const effect=j.result?.terms?.find(t=>t.term===(j.model==='M06'?'edgecov.JF':'edgecov.J'));return '<tr><th scope="row">'+esc(j.id)+' · '+esc(j.label)+'</th><td>'+esc(labels[j.status])+(j.alias?' → '+esc(j.alias):'')+(j.reason?'<small>'+esc(j.reason)+'</small>':'')+'</td><td>'+(j.stats?j.stats.observed+' / '+j.stats.edges:'–')+'</td><td>'+fmt(effect?.beta)+' '+(effect?'['+fmt(effect.low)+'; '+fmt(effect.high)+']':'')+'</td><td>'+fmt(j.result?.ess)+'</td></tr>';}).join('')+'</tbody></table></div>'+
         entries.filter(j=>j.result||j.reason).map(j=>'<details class="er-info" data-val-detail="'+esc(j.id)+'" '+(opened.has(j.id)?'open':'')+'><summary>'+esc(j.id)+' · '+esc(j.label)+' · '+esc(labels[j.status])+'</summary>'+(opened.has(j.id)?detail(j):'')+'</details>').join(''):'')+
         '<h4>Reproduzierbarkeit und Export</h4><p>Private Forschungsablage verwenden. Kein automatischer Upload. Importierte Ergebnisse sind als solche gekennzeichnet; keine wissenschaftliche Freigabe.</p><div class="er-actions">'+btn('json','Checkpoint JSON',false,!p||preparing)+btn('xlsx','Excel herunterladen',false,!p||preparing)+btn('r','R-Stapel privat',false,!p||busy())+btn('input','R-Eingabe JSON privat',false,!p||busy())+btn('import','Checkpoint laden',false,busy())+'<input type="file" data-val-file accept=".json,application/json" hidden aria-label="Validierungscheckpoint"></div></section>';
       for(const d of el.querySelectorAll('[data-val-detail]'))d.addEventListener('toggle',()=>{if(d.open&&d.children.length===1){const j=entries.find(x=>x.id===d.dataset.valDetail);d.insertAdjacentHTML('beforeend',detail(j));}});
-      if(focus)el.querySelector('[data-val="'+focus+'"]')?.focus({preventScroll:true});
+      if(focus)(el.querySelector('[data-val="'+focus+'"]')||el.querySelector('[data-'+focus.replace(/[A-Z]/g,x=>'-'+x.toLowerCase())+']'))?.focus({preventScroll:true});
       renderStatus();
     }
     async function prepare(file,ticket){

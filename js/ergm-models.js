@@ -211,7 +211,7 @@ if (export_json) as.character(jsonlite::toJSON(result,auto_unbox=TRUE,na="null",
     return `
 # Extended NXT validation; all results are provisional. No scientific auto-approval.
 diagnostic_errors <- character()
-diagnostic <- function(name,expr) tryCatch(expr,error=function(e){
+diagnostic <- function(name,expr) tryCatch(withCallingHandlers(expr,warning=record_warning),error=function(e){
   diagnostic_errors <<- c(diagnostic_errors,paste(name,conditionMessage(e),sep=": ")); NULL
 })
 chain_detail <- function(x,expected) {

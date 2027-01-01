@@ -39,7 +39,7 @@
       max:matrix(n,(i,j)=>{const p=pair(i,j),r=[p.frequency_ab,p.frequency_ba].filter(v=>v!=null);return r.length?Math.max(...r):null;}),
       individual: [...pairs.values()].every(p=>!p.tie_or||p.frequency_mean==null||(('frequency_ab' in p||'frequency_ba' in p)&&[p.frequency_ab,p.frequency_ba].some(v=>v!=null))),
       S:matrix(n,(i,j)=>typeof pair(i,j).same_room==='boolean'?+pair(i,j).same_room:null),
-      merged:ids.every(id=>buildings.get(id))?matrix(n,(i,j)=>{const b=id=>['16','17'].includes(buildings.get(id))?'16/17':buildings.get(id);return +(b(ids[i])===b(ids[j]));}):null
+      merged:ids.every(id=>buildings.get(id))?matrix(n,(i,j)=>{const a=buildings.get(ids[i]),b=buildings.get(ids[j]);return +(d.B[i][j]===1||(['16','17'].includes(a)&&['16','17'].includes(b)));}):null
     };
     if(!complete((i,j)=>extra.S[i][j]))extra.S=null;
     return {n,d,extra,strictIssue};

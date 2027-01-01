@@ -81,12 +81,13 @@
             if(own!==epoch)return;
             // Do not store or display an answer until the authorization and source have been rechecked.
             await guard();if(own!==epoch)return;
-            j.status=j.model?resultStatus(answer,j):supplementStatus(answer);j.result=answer;j.origin='WebR / Browser';
+            j.status=j.model?resultStatus(answer,j):supplementStatus(answer);j.result=answer;j.origin=j.model?'WebR / Browser':'Lokaler JS-Worker';
           }catch(e){
             if(own!==epoch)return;
             j.status=e.message==='Zeitlimit'?'timeout':'error';j.reason=String(e.message).slice(0,2000);close();
             // The guard is outside the per-fit catch as well; access failure must end the series.
             await guard();if(own!==epoch)return;
+            if(e.bootstrapFailure){paused=true;}
           }finally{
             clearTimeout(timer);
             if(own===epoch)(j.attempts??=[]).push({started:new Date(start).toISOString(),durationMs:Date.now()-start,status:j.status,error:j.reason||''});
