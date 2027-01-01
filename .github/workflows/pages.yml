@@ -33,6 +33,8 @@ jobs:
           node --check js/analytics-v2.js
           node --check js/analytics-v2-ui.js
           node --check js/analytics-v3-ui.js
+          node tests/ergm-validation.cjs
+          node --check js/ergm-validation-ui.js
           node --check js/analytics-v3-data.js
           node --check js/raw-interview-export.js
           node tests/raw-interview-export-smoke.cjs

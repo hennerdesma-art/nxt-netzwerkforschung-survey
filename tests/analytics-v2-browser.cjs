@@ -99,7 +99,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base='http://127.0.0.1:'+server.address().port+'/';
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.NXT_CHROMIUM?{executablePath:process.env.NXT_CHROMIUM}:{} )});
   try{
     const c=await context(browser),p=await c.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(String(e)));
@@ -527,6 +527,52 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.ok(fullBook.includes('<c:errBars>')&&fullBook.includes('Seedvergleich'));
       const justFive=await workbookDownload('single','M05');
       assert.ok(justFive.includes('Koeffizienten')&&!justFive.includes('M08 Austauschform')&&!justFive.includes('Testdiagnose'));
+      // Exercise the new one-click validation in the same authenticated fixture.
+      // Fake R only; the separate real-WebR and native-R jobs are not substituted.
+      await lab.locator('[data-id="M01"]').click();
+      await lab.locator('[data-er="validation"]').click();
+      const validation=lab.locator('.er-validation');
+      await validation.locator('[data-val-complement]').uncheck();
+      await validation.locator('[data-val-quick]').check();
+      await p.evaluate(()=>{
+        window.NXTRuntime={create(progress){return {close(){},async run(code){
+          progress('Modell wird geschätzt und geprüft');
+          const cells=code.match(/^Y <- matrix\(c\(([\s\S]*?)\), nrow=/m)[1].split(',').map(s=>s.trim());
+          const missing=cells.filter(x=>x==='NA').length/2,edges=cells.filter(x=>x==='1').length/2;
+          const seed=Number(code.match(/set.seed\((\d+)\)/)[1]);
+          return {observed:28-missing,missing,edges,terms:[{term:'edges',beta:-1,se:.2,p:.01,low:-1.4,high:-.6}],
+            covariance:{terms:['edges'],matrix:[[.04]],psd:true,minEigen:.04},
+            gof_full:{simulations:100,summary:[{measure:'Grad 0',observed:2,mean:2,low:0,high:4}],measures:['Grad 0'],values:Array.from({length:100},()=>[2]),full_edges:Array(100).fill(2)},
+            chains_full:{sample:{status:'not-applicable',chains:[]},sample_obs:{status:'not-applicable',chains:[]}},
+            diagnostic_errors:[],seed,start_profile:'default',diagnostics_version:'NXT-ERGM-DIAGNOSTICS-1.0.0',version:'NXT-B3-1.6.2'};
+        }}}};
+      });
+      await validation.locator('[data-val="plan"]').click();
+      await validation.locator('[data-val="resume"]').waitFor({timeout:8000});
+      assert.match(await validation.innerText(),/M01-reference/);
+      assert.match(await validation.innerText(),/M01-and/);
+      await validation.locator('[data-val="resume"]').click();
+      await validation.getByText('Serie angehalten oder beendet',{exact:false}).waitFor({timeout:15000});
+      assert.match(await validation.innerText(),/Berechnet · prüfen/);
+      const [validationFile]=await Promise.all([p.waitForEvent('download'),validation.locator('[data-val="json"]').click()]);
+      const validationBytes=fs.readFileSync(await validationFile.path());
+      const checkpoint=JSON.parse(validationBytes);
+      assert.ok(checkpoint.jobs.some(j=>j.status==='computed'));
+      assert.ok(!validationBytes.includes('P001')&&!checkpoint.payloads);
+      const [validationExcel]=await Promise.all([p.waitForEvent('download'),validation.locator('[data-val="xlsx"]').click()]);
+      const validationXlsx=fs.readFileSync(await validationExcel.path());assert.equal(validationXlsx.readUInt32LE(0),0x04034b50);
+      await validation.locator('[data-val-file]').setInputFiles({name:'checkpoint.json',mimeType:'application/json',buffer:validationBytes});
+      await validation.getByText('Checkpoint geprüft',{exact:false}).waitFor({timeout:8000});
+      await p.setViewportSize({width:390,height:844});
+      await validation.locator('[data-val-select]').focus();assert.equal(await validation.locator('[data-val-select]').evaluate(x=>document.activeElement===x),true);
+      assert.equal(await validation.evaluate(x=>x.scrollWidth<=x.clientWidth+3),true);
+      await p.setViewportSize({width:1440,height:900});
+      // Test-only screenshots, opt-in and synthetic.
+      if(process.env.NXT_VALIDATION_SCREENSHOT)await validation.screenshot({path:process.env.NXT_VALIDATION_SCREENSHOT});
+      await lab.locator('[data-id="M05"]').click();
+      await lab.locator('[data-er="editor"]').click();
+      const [unchangedLog]=await Promise.all([p.waitForEvent('download'),lab.locator('[data-er="save"]').click()]);
+      assert.deepEqual(JSON.parse(fs.readFileSync(await unchangedLog.path(),'utf8')).runs,full.runs);
       const pathEngine=require('../js/hypothesis-path.js');
       assert.equal(pathEngine.compatible(full,full,full.input),true);
       assert.equal(pathEngine.compatible(full,{...full,missing:0},full.input),false);
