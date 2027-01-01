@@ -20,6 +20,15 @@ const lib=require('../js/ergm-models.js'),V=require('../js/ergm-validation.js'),
     console.log('expected<-toggle_stats(a,i,j,J[i,j]); stopifnot(isTRUE(all.equal(actual,expected,tolerance=1e-8))) }');
     console.log('cat("Statnet toggle comparison '+key+' passed.\\n") })');
   }
+  // M01/M03 must run with no J variable in their isolated inputs.
+  const noSites=V.clone(snapshot);for(const k of ['J','strict','alt'])delete noSites.d[k];
+  const social=await V.plan(noSites,['M01','M03'],false,false,'synthetic-no-sites');
+  for(const j of social.jobs.filter(j=>j.key==='reference')){
+    console.log('local({');console.log(lib.inputs(social.payloads[j.id]));
+    console.log('stopifnot(!exists("J",inherits=FALSE))');
+    console.log(lib.script(j.formula,j.seed,{start:j.start}));
+    console.log('stopifnot(result$observed==622,result$edges==159,result$gof_full$simulations==100,isTRUE(result$covariance$psd));cat("No-site '+j.model+' passed.\\n") })');
+  }
   // Confirm coefficients match the ordinary path exactly with the same seed;
   // R fit and diagnostic assertions must both succeed.
   for(const id of ['M01','M02','M05','M06']){
