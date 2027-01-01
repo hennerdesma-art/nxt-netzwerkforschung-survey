@@ -69,7 +69,7 @@ function mockSupabase(){
       },
       from(name){
         window.__testRequests.push(name);
-        let rows=name==="survey_members"?(getSession()?[{user_id:user.id,display_name:"Test Team",role:"admin",active:localStorage.getItem(key)==="active"}]:[]):(tables[name]||[]);
+        let rows=name==="analytics_v1_sites_16"&&window.__testMissingSites?[]:name==="survey_members"?(getSession()?[{user_id:user.id,display_name:"Test Team",role:"admin",active:localStorage.getItem(key)==="active"}]:[]):(tables[name]||[]);
         const q={
           select(){return q;},
           eq(k,v){rows=rows.filter(r=>r[k]===v);return q;},
@@ -532,6 +532,7 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       await lab.locator('[data-id="M01"]').click();
       await lab.locator('[data-er="validation"]').click();
       const validation=lab.locator('.er-validation');
+      await p.evaluate(()=>{window.__testMissingSites=true;window.__testRequests=[];});
       await validation.locator('[data-val-complement]').uncheck();
       await validation.locator('[data-val-quick]').check();
       await p.evaluate(()=>{
@@ -552,7 +553,8 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       assert.match(await validation.innerText(),/M01-reference/);
       assert.match(await validation.innerText(),/M01-and/);
       await validation.locator('[data-val="resume"]').click();
-      await validation.getByText('Serie angehalten oder beendet',{exact:false}).waitFor({timeout:15000});
+      await validation.getByText('Prüfung vollständig berechnet',{exact:false}).waitFor({timeout:15000});
+      assert.equal(await p.evaluate(()=>window.__testRequests.filter(x=>x==='analytics_v1_sites_16').length),0,'M01 must not fetch unavailable private sites');
       assert.match(await validation.innerText(),/Berechnet · prüfen/);
       const [validationFile]=await Promise.all([p.waitForEvent('download'),validation.locator('[data-val="json"]').click()]);
       const validationBytes=fs.readFileSync(await validationFile.path());
@@ -563,6 +565,24 @@ async function ready(page){await page.locator('[data-kpi="K2"]').waitFor({timeou
       const validationXlsx=fs.readFileSync(await validationExcel.path());assert.equal(validationXlsx.readUInt32LE(0),0x04034b50);
       await validation.locator('[data-val-file]').setInputFiles({name:'checkpoint.json',mimeType:'application/json',buffer:validationBytes});
       await validation.getByText('Checkpoint geprüft',{exact:false}).waitFor({timeout:8000});
+      // Test every selection with missing locations; the real model data must not be fabricated.
+      for(const id of ['M03','M02','M04','M05','M06','all']){
+        await p.evaluate(()=>window.__testRequests=[]);
+        await validation.locator('[data-val-select]').selectOption(id);
+        if(id==='all')await validation.locator('[data-val-complement]').uncheck();
+        await validation.locator('[data-val="plan"]').click();
+        await validation.getByText('Prüfmanifest erstellt.',{exact:false}).waitFor({timeout:10000});
+        const body=await validation.innerText();
+        assert.match(body,new RegExp((id==='all'?'M01':id)+'-reference'));
+        const requests=await p.evaluate(()=>window.__testRequests.filter(x=>x==='analytics_v1_sites_16').length);
+        if(id==='M03'){assert.equal(requests,0);assert.doesNotMatch(body,/Ortsmatrix nicht vollständig/);}
+        else{assert.ok(requests>0);assert.match(body,/Ortsmatrix nicht vollständig/);}
+      }
+      await p.evaluate(()=>window.__testMissingSites=false);
+      await validation.locator('[data-val-select]').selectOption('M02');
+      await validation.locator('[data-val="plan"]').click();
+      await validation.getByText('Prüfmanifest erstellt.',{exact:false}).waitFor({timeout:10000});
+      assert.doesNotMatch(await validation.innerText(),/Ortsmatrix nicht vollständig/);
       await p.setViewportSize({width:390,height:844});
       await validation.locator('[data-val-select]').focus();assert.equal(await validation.locator('[data-val-select]').evaluate(x=>document.activeElement===x),true);
       assert.equal(await validation.evaluate(x=>x.scrollWidth<=x.clientWidth+3),true);
