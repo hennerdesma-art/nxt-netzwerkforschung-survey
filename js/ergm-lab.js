@@ -163,13 +163,32 @@
     s.affectedPersons=new Set(open.map(row=>row[0])).size;
     return {s,h:await fingerprint([lib.version,d.eligible,s.data]),...(withValidation?{validation:root.NXTValidation.capture(s,ctx,d.eligible,strictIssue)}:{})};
   }
+  // No invented Jaccard values. The shared B3 population and control coding
+  // are identical to the full input path; the optional site source is separate.
+  async function prepareWithoutLocations(ctx,locationIssue=''){
+    const d=J.population(ctx.persons),s=root.NXTB3.prepare(J,d,ctx);
+    return {s,h:await fingerprint([lib.version,d.eligible,s.data]),validation:root.NXTValidation.capture(s,ctx,d.eligible,'',locationIssue)};
+  }
+  async function prepareValidation(ctx,read,verify,spatial){
+    if(spatial){
+      let records;
+      try{records=await read();}
+      catch(e){if(!e.locationUnavailable)throw e;await verify();return prepareWithoutLocations(ctx,e.message);}
+      try{return await prepareInput(ctx,records,true);}
+      catch(e){
+        if(!/^(Personen- und Ortsdaten stimmen nicht überein|Jaccard ist für mindestens ein Modellpaar undefiniert)/.test(e.message))throw e;
+        await verify();return prepareWithoutLocations(ctx,e.message);
+      }
+    }
+    await verify();return prepareWithoutLocations(ctx);
+  }
   function createSession(){
     const drafts=Object.fromEntries(lib.models.map(m=>[m.id,m.formula]));
     const runs={},errors={},errorDetails={},calibrations={};
-    let el,source,authorize,read,active='M05',view='editor',mode='standard',notice='',phase='',job='',epoch=0;
+    let el,source,authorize,read,verify,active='M05',view='editor',mode='standard',notice='',phase='',job='',epoch=0;
     let dataset=null,hash='',runtime=null,odds=false,term='edgecov.J',started=0,clock;
     const validation=root.NXTValidationUI?.create({
-      load:async()=>{const ctx=source;const records=await read();if(ctx!==source)throw Error('Sitzung geändert.');return prepareInput(ctx,records,true);},
+      load:async spatial=>{const ctx=source;const current=await prepareValidation(ctx,read,verify,spatial);if(ctx!==source)throw Error('Sitzung geändert.');return current;},
       authorize:()=>authorize(),changed:()=>render()
     });
     const model=id=>lib.models.find(m=>m.id===id);
@@ -456,10 +475,10 @@
     return {
       resultsFor(h){return !job&&dataset&&hash===h&&book.available(snapshot(),'all')?snapshot():null;},
       focusModel(id){if(!job&&!validation?.busy&&model(id)){active=id;view=runs[id]?'result':'editor';}},
-      destroy(){validation?.destroy();cancel();comparisonRun=null;attempts.length=0;el=null;source=null;read=null;authorize=null;dataset=null;},
-      mount(host,ctx,access,load,analysisMode){
+      destroy(){validation?.destroy();cancel();comparisonRun=null;attempts.length=0;el=null;source=null;read=null;authorize=null;verify=null;dataset=null;},
+      mount(host,ctx,access,load,analysisMode,verifySnapshot){
         el=document.createElement('section');el.className='panel er-lab';el.setAttribute('aria-label','ERGM mit WebR');
-        host.prepend(el);source=ctx;authorize=access;read=load;mode=analysisMode;
+        host.prepend(el);source=ctx;authorize=access;read=load;verify=verifySnapshot;mode=analysisMode;
         el.addEventListener('click',click);
         el.addEventListener('input',e=>{
           if(e.target.id!=='er-code'||job)return;
@@ -483,5 +502,5 @@
       }
     };
   }
-  root.NXTERGMLab=Object.freeze({createSession,prepareInput});
+  root.NXTERGMLab=Object.freeze({createSession,prepareInput,prepareValidation});
 })(globalThis);
