@@ -19,15 +19,16 @@
     }
     return {value:union?overlap/union:null,known,overlap,union};
   }
-  function create(records,persons,includeSensitivity=true){
-    const {header,rows}=binary.create(records),ids=rows.map(r=>r[0]);
+  // Same documented complete-control population, even without the V1 site matrix.
+  function population(persons,ids=persons.map(p=>p.person_code).sort((a,b)=>a.localeCompare(b,'de',{numeric:true}))){
     const people=new Map(persons.map(p=>[p.person_code,p]));
     assert(people.size===ids.length&&persons.length===ids.length&&ids.every(id=>people.has(id)),
       'Personen- und Ortsdaten stimmen nicht überein. Bitte aktualisieren.');
-    const eligible=ids.filter(id=>{
-      const p=people.get(id);
-      return p.discipline_key&&p.status_group&&p.building&&Array.isArray(p.presence_days);
-    });
+    return {ids,eligible:ids.filter(id=>{const p=people.get(id);return p.discipline_key&&p.status_group&&p.building&&Array.isArray(p.presence_days);})};
+  }
+  function create(records,persons,includeSensitivity=true){
+    const {header,rows}=binary.create(records),ids=rows.map(r=>r[0]);
+    const {eligible}=population(persons,ids);
     const vectors=rows.map(r=>r.slice(1));
     const grid=vectors.map(a=>vectors.map(b=>compare(a,b)));
     const result={ids,eligible,grid,categories:header.slice(1)};
@@ -65,28 +66,29 @@
     const ids=d.eligible,n=ids.length;
     assert(n>=3,'Zu wenige Personen mit vollständigen Kontrollvariablen.');
     const byId=new Map(ids.map((id,i)=>[id,i]));
-    const data=Object.fromEntries(['Y','J','F','G','P','B'].map(k=>[k,ids.map(()=>Array(n).fill(0))]));
+    const spatial=!!d.grid;
+    const data=Object.fromEntries(['Y',...(spatial?['J']:[]),'F','G','P','B'].map(k=>[k,ids.map(()=>Array(n).fill(0))]));
     const seen=new Set(),cols=ids.map(id=>d.ids.indexOf(id));
-    let edges=0,minKnown=d.categories.length,sumJ=0;
+    let edges=0,minKnown=d.categories?.length??null,sumJ=0;
     for(const p of pairs){
       const a=p.person_a_code,b=p.person_b_code;
       assert(d.ids.includes(a)&&d.ids.includes(b)&&a!==b,'Ungültiges Personenpaar.');
       if(!byId.has(a)||!byId.has(b))continue;
       const i=byId.get(a),j=byId.get(b),key=Math.min(i,j)*n+Math.max(i,j);
       assert(!seen.has(key),'Doppeltes Personenpaar.');seen.add(key);
-      const cell=d.grid[cols[i]][cols[j]];
-      assert(Number.isFinite(cell.value),'Jaccard ist für mindestens ein Modellpaar undefiniert.');
+      const cell=spatial?d.grid[cols[i]][cols[j]]:null;
+      if(spatial)assert(Number.isFinite(cell.value),'Jaccard ist für mindestens ein Modellpaar undefiniert.');
       assert([p.nomination_ab,p.nomination_ba,p.same_discipline,p.same_status,p.same_building].every(x=>typeof x==='boolean')&&
         p.tie_or===(p.nomination_ab||p.nomination_ba)&&Number.isInteger(p.common_presence_days)&&
         p.common_presence_days>=0&&p.common_presence_days<=5,'Unvollständige oder widersprüchliche Paardaten.');
-      const v={Y:+p.tie_or,J:cell.value,F:+!p.same_discipline,G:+p.same_status,P:p.common_presence_days,B:+p.same_building};
+      const v={Y:+p.tie_or,...(spatial?{J:cell.value}:{}),F:+!p.same_discipline,G:+p.same_status,P:p.common_presence_days,B:+p.same_building};
       for(const [k,x] of Object.entries(v))data[k][i][j]=data[k][j][i]=x;
-      edges+=v.Y;sumJ+=v.J;minKnown=Math.min(minKnown,cell.known);
+      edges+=v.Y;if(spatial){sumJ+=v.J;minKnown=Math.min(minKnown,cell.known);}
     }
     assert(seen.size===n*(n-1)/2,'Fehlende Personenpaare. Bitte Daten aktualisieren.');
     assert(edges>0&&edges<seen.size,'Leeres oder vollständiges Netzwerk. Keine endliche Schätzung möglich.');
-    return {data,n,edges,dyads:seen.size,meanJ:sumJ/seen.size,minKnown,sites:d.categories.length,total:d.ids.length};
+    return {data,n,edges,dyads:seen.size,meanJ:spatial?sumJ/seen.size:null,minKnown,sites:d.categories?.length??null,total:d.ids.length};
   }
-  const api=Object.freeze({fields,attributes,create,compare,prepare,table,excel,csv:d=>binary.csv(table(d))});
+  const api=Object.freeze({fields,attributes,create,population,compare,prepare,table,excel,csv:d=>binary.csv(table(d))});
   if(typeof module==='object'&&module.exports)module.exports=api;else root.NXTJaccard=api;
 })(globalThis);
