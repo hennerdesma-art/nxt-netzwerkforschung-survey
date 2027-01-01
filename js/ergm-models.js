@@ -57,7 +57,7 @@
     return plan;
   }
   function inputs(data){
-    return ['Y','F','G','P','B','J',...(data.L?['L']:[]),...(data.S?['S']:[])].map(k=>{
+    return ['Y','F','G','P','B',...(data.J?['J']:[]),...(data.L?['L']:[]),...(data.S?['S']:[])].map(k=>{
       const m=data[k],n=data.Y.length;
       if(m.length!==n||m.some((r,i)=>r.length!==n||r.some((v,j)=>(!(k==='Y'&&v===null)&&!Number.isFinite(v))||v!==m[j][i]||((k==='Y'||k==='L'||k==='S')&&v!==null&&v!==0&&v!==1)||i===j&&v!==0)))throw Error('Ungültige Modellmatrix');
       return k+' <- matrix(c('+m.map(row=>row.map(v=>v===null?'NA':v).join(',')).join(',\n')+'), nrow='+n+', byrow=TRUE)';
@@ -76,8 +76,8 @@ suppressPackageStartupMessages(library(ergm))
 suppressPackageStartupMessages(library(network))
 export_json <- requireNamespace("jsonlite", quietly=TRUE)
 set.seed(${runSeed})
-JF <- J * F
-${extended?'JB <- J * B':''}
+${covars.includes('JF')?'JF <- J * F':''}
+${covars.includes('JB')?'JB <- J * B':''}
 missing_mask <- is.na(Y)
 net <- network(Y, directed=FALSE, loops=FALSE, matrix.type="adjacency")
 observed_matrix <- as.matrix(net,matrix.type="adjacency")

@@ -11,12 +11,12 @@
     const a=document.createElement('a');a.download=name;a.href=url;document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   }
   function create({load,authorize,changed}){
-    let el=null,snapshot=null,sourceHash='',runtime=null,worker=null,workerReject=null,preparing=false,standardBusy=false,disposed=false,notice='',selected='M05',include=true,quick=false,phase='',timer=null,startTime=0,generation=0;
+    let el=null,snapshot=null,sourceHash='',runtime=null,worker=null,workerReject=null,preparing=false,standardBusy=false,disposed=false,notice='',selected='M05',include=true,quick=false,phase='',timer=null,startTime=0,generation=0,spatialInput=false;
     const selection=()=>selected==='all'?lib.models.map(m=>m.id):selected==='main'?['M05','M06']:[selected];
     const close=()=>{runtime?.close();runtime=null;if(worker){worker.terminate();worker=null;workerReject?.(Error('Abgebrochen'));workerReject=null;}};
     async function guard(){
       await authorize();if(disposed)throw Error('Sitzung beendet.');
-      const current=await load();
+      const current=await load(spatialInput);
       const h=await V.hash([V.version,current.h,current.validation]);
       if(disposed||h!==runner.plan?.input)throw Error('Forschungsdaten geändert. Neue Prüfung erforderlich.');
       await authorize();
@@ -88,19 +88,24 @@
       renderStatus();
     }
     async function prepare(file,ticket){
-      const current=await load();await authorize();if(disposed||ticket!==generation)throw Error('Sitzung beendet.');
-      snapshot=current.validation;sourceHash=current.h;
+      let f;
       if(file){
         if(file.size>300*1024*1024)throw Error('Checkpoint zu groß.');
-        const f=JSON.parse(await file.text());
+        f=JSON.parse(await file.text());
         selected=f.selection?.length===6?'all':f.selection?.length===2&&f.selection.includes('M05')&&f.selection.includes('M06')?'main':f.selection?.[0];
         include=f.complement===true;quick=f.quick===true;
-        const p=await V.plan(snapshot,selection(),include,quick,sourceHash);
-        R.restore(p,f);if(disposed||ticket!==generation)return;runner.setPlan(p);
-        notice='Checkpoint geprüft · importierte Ergebnisse sind nicht unabhängig verifiziert.';
-      }else{
-        const p=await V.plan(snapshot,selection(),include,quick,sourceHash);if(disposed||ticket!==generation)return;runner.setPlan(p);notice='Prüfmanifest erstellt.';
       }
+      spatialInput=V.requiresLocations(selection(),include);
+      let current=await load(spatialInput);await authorize();if(disposed||ticket!==generation)throw Error('Sitzung beendet.');
+      let p=await V.plan(current.validation,selection(),include,quick,current.h);
+      // Older M01/M03 checkpoints included the complete site data even when unused.
+      if(f&&!spatialInput&&f.input!==p.input){
+        current=await load(true);await authorize();p=await V.plan(current.validation,selection(),include,quick,current.h);spatialInput=true;
+      }
+      if(f)R.restore(p,f);
+      if(disposed||ticket!==generation)return;
+      snapshot=current.validation;sourceHash=current.h;runner.setPlan(p);
+      notice=f?'Checkpoint geprüft · importierte Ergebnisse sind nicht unabhängig verifiziert.':'Prüfmanifest erstellt.';
     }
     async function action(a,file){
       if(a==='cancel'){generation++;runner.cancel();preparing=false;notice='Abgebrochen · Zwischenstand erhalten.';changed();render();return;}
@@ -125,7 +130,8 @@
         if(disposed||ticket!==generation)return;
         preparing=false;
         if(['start','resume','retry'].includes(a)){
-          notice='Prüfung läuft';await runner.run(a==='retry');if(ticket!==generation||disposed)return;notice='Serie angehalten oder beendet · Status und Diagnostik prüfen.';
+          notice='Prüfung läuft';await runner.run(a==='retry');if(ticket!==generation||disposed)return;const entries=[...runner.plan.jobs,...runner.plan.supplemental];
+          notice=entries.some(j=>['pending','running','cancelled','skipped'].includes(j.status))?'Serie angehalten · Status und Diagnostik prüfen.':entries.every(j=>['computed','duplicate'].includes(j.status))?'Prüfung vollständig berechnet · Wissenschaftliche Bewertung offen.':'Prüfung beendet · Fehlende oder fehlerhafte Varianten und Diagnostik prüfen.';
         }
       }catch(e){if(!disposed&&ticket===generation){notice=String(e.message).slice(0,500);runner.clear();snapshot=null;}}
       finally{clearInterval(ownTimer);if(!disposed&&ticket===generation){preparing=false;changed();render();}}

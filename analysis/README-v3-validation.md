@@ -1,5 +1,8 @@
 # NXT V3 – Wissenschaftliche Validierung
 
+**Modellabhängige Ortsdatenprüfung:** M01 und M03 ohne M07/M08 verwenden dieselbe freigegebene B3-Modellpopulation, aber keine V1-Ortsmatrix. Die Vollständigkeitsprüfung des Forschungsstands und die Admin-Berechtigung bleiben verpflichtend. M02, M04–M06 und M07/M08 erfordern die jeweilige Jaccard-Matrix. Fehlt diese, werden betroffene Varianten als „Nicht verfügbar“ dokumentiert; andere Modelle können weiterlaufen. Es werden keine Ortswerte durch Nullen ersetzt. Für bereits exportierte M01/M03-Checkpoints mit vollständiger Ortsmatrix bleibt die frühere Eingabe bei entsprechendem Hash prüfbar.
+
+
 **Status:** Implementierung auf Entwicklungsbranch. Nicht wissenschaftlich oder produktiv freigegeben.
 Versionsstand: NXT-B3-1.6.2 / NXT-VALIDATION-1.0.0 / NXT-ERGM-DIAGNOSTICS-1.0.0.
 

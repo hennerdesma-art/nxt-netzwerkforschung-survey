@@ -67,7 +67,7 @@
       const values={Y:y,L:+(prev.get(a)&&prev.get(b)),freq:p.frequency_mean,mode:p.tie_or?(p.exchange_mode??null):null};
       for(const [key,value] of Object.entries(values))data[key][i][j]=data[key][j][i]=value;
     }
-    const team=teamMatrix(ids,ctx.persons,ctx.places||[]);
+    const team=d.grid?teamMatrix(ids,ctx.persons,ctx.places||[]):null;
     if(team&&ctx.places?.some(p=>['Drucker','Kueche','Sekretariat','Sanitaer'].includes(p.category)))data.alt=team.matrix;
     return {...s,b1:s.edges,edges,missing,observed:s.dyads-missing,unresolved:team?.unresolved,imputed:team?.imputed};
   }

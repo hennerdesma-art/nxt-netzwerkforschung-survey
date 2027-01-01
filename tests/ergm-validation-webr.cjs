@@ -19,7 +19,8 @@ const server=http.createServer((req,res)=>{
     browser=await chromium.launch({headless:true,...(process.env.NXT_CHROMIUM?{executablePath:process.env.NXT_CHROMIUM}:{})});
     const page=await browser.newPage();
     await page.goto('http://127.0.0.1:'+server.address().port+'/analytics-v3/probe.html');
-    const p=await V.plan(fixture().snapshot,['M01'],false,true,'synthetic');
+    const {snapshot}=fixture();for(const k of ['J','strict','alt'])delete snapshot.d[k];
+    const p=await V.plan(snapshot,['M01'],false,true,'synthetic-no-sites');
     const j=p.jobs[0],code=lib.inputs(p.payloads[j.id])+'\n'+lib.script(j.formula,j.seed,{start:j.start});
     const a=await page.evaluate(async code=>{
       const rt=window.NXTRuntime.create(()=>{});

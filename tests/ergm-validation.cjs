@@ -24,6 +24,36 @@ function result(j){
     const code=lib.inputs(p.payloads[j.id])+'\n'+lib.script(j.formula,j.seed,{start:j.start});
     assert.ok(code.includes('NXT-ERGM-DIAGNOSTICS-1.0.0')&&!code.includes('TEST0'));
   }
+  // All six selections: J is required only by formulas with a Jaccard term.
+  const noSites=V.clone(snapshot);
+  for(const key of ['J','strict','alt'])delete noSites.d[key];
+  noSites.locationIssue='Ortsmatrix nicht vollständig verfügbar.';
+  const mixed=await V.plan(noSites,p.selection,true,false,'no-sites');
+  for(const id of p.selection){
+    const j=mixed.jobs.find(j=>j.id===id+'-reference'),requires=!['M01','M03'].includes(id);
+    assert.equal(V.requiresLocations([id],false),requires);
+    assert.equal(V.requiresLocations([id],true),true);
+    if(requires){assert.equal(j.status,'unavailable');assert.match(j.reason,/Ortsmatrix/);assert.equal(mixed.payloads[j.id],undefined);}
+    else{
+      assert.equal(j.status,'pending');assert.deepEqual(mixed.payloads[j.id].Y,snapshot.d.Y);
+      assert.equal(mixed.payloads[j.id].J,undefined);
+      assert.equal(j.matrixHash,p.jobs.find(x=>x.id===j.id).matrixHash);
+      const code=lib.inputs(mixed.payloads[j.id])+'\n'+lib.script(j.formula,j.seed,{start:j.start});
+      assert.doesNotMatch(code,/^J <-|^JF <-|^JB <-/m);
+    }
+  }
+  assert.ok(mixed.supplemental.every(j=>j.status==='unavailable'));
+  const noSpatial=await V.plan(noSites,['M01','M03'],false,false,'no-sites');
+  assert.equal(noSpatial.jobs.length,28);
+  assert.ok(noSpatial.jobs.every(j=>j.status!=='unavailable'||!j.reason.includes('Ortsmatrix')));
+  const noJCheckpoint=R.checkpoint(noSpatial);R.restore(await V.plan(noSites,['M01','M03'],false,false,'no-sites'),noJCheckpoint);
+  const badJ=V.clone(snapshot);badJ.d.J[0][1]=null;
+  const badJPlan=await V.plan(badJ,p.selection,true,false,'bad-j');
+  assert.equal(badJPlan.jobs.find(j=>j.id==='M01-reference').status,'pending');
+  assert.equal(badJPlan.jobs.find(j=>j.id==='M03-reference').status,'pending');
+  for(const id of ['M01','M03'])assert.doesNotMatch(lib.inputs(badJPlan.payloads[id+'-reference']),/^J <-/m);
+  for(const id of ['M02','M04','M05','M06'])assert.equal(badJPlan.jobs.find(j=>j.id===id+'-reference').status,'unavailable');
+  assert.equal(badJPlan.supplemental[0].status,'unavailable');
   const supplement=require('../js/nxt-analysis.js').validateSupplement(snapshot.d);
   const a=supplement.modes.find(x=>x.mode==='S'),b=supplement.modes.find(x=>x.mode==='B'),g=supplement.modes.find(x=>x.mode==='G');
   assert.equal(supplement.combined[0].n,a.n+b.n);assert.equal(supplement.combined[1].n,g.n+b.n);

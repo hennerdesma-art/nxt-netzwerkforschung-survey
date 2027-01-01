@@ -352,26 +352,29 @@
         throw Error("Membership revoked");
       }
     }
+    const verifySnapshot=()=>authorizeResearchExport(snapshot,false,page);
     async function locations(){
-      await authorizeResearchExport(snapshot,false,page);
+      await verifySnapshot();
       const {data,error,count}=await state.db.from("analytics_v1_sites_16")
         .select(win.NXTJaccard.fields+",site_sources",{count:"exact"}).order("person_code").range(0,snapshot.persons.length-1);
       await authorize();
-      if(error||!data||count!==snapshot.persons.length||data.length!==count)throw Error("Ortsmatrix nicht vollständig verfügbar. Daten aktualisieren.");
-      return win.NXTBinaryLocationMatrix.normalize(data);
+      const unavailable=message=>Object.assign(Error(message),{locationUnavailable:true});
+      if(error||!data||count!==snapshot.persons.length||data.length!==count)throw unavailable("Ortsmatrix nicht vollständig verfügbar. Jaccard-Prüfungen erfordern eine Datenaktualisierung.");
+      try{return win.NXTBinaryLocationMatrix.normalize(data);}
+      catch(e){throw unavailable("Ortsmatrix nicht auswertbar: "+String(e.message).slice(0,200));}
     }
-    return {authorize,locations,snapshot};
+    return {authorize,locations,snapshot,verifySnapshot};
   }
   function attachLab(host){
     if(state.role!=="admin"){
       host.insertAdjacentHTML("afterbegin",'<p class="v2-note">Die Jaccard-Modelle erfordern den geschützten Zugriff auf die V1-Ortsmatrix. Nur aktive Administratorkonten können sie ausführen.</p>');
       return;
     }
-    const {snapshot,authorize,locations}=modelAccess("models");
+    const {snapshot,authorize,locations,verifySnapshot}=modelAccess("models");
     state.lab??=win.NXTERGMLab.createSession();
     if(state.nextModel)state.lab.focusModel(state.nextModel);
     state.nextModel=null;
-    state.lab.mount(host,snapshot,authorize,locations,state.mode);
+    state.lab.mount(host,snapshot,authorize,locations,state.mode,verifySnapshot);
   }
   function renderResults(){
     const host=doc.getElementById("v2-results");if(!host||!state.data)return;
